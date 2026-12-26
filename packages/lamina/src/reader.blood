@@ -1,0 +1,138 @@
+namespace lamina
+
+fn is_void(name: str) -> bool {
+    name == "area" || name == "base" || name == "br" || name == "col" || name == "embed"
+        || name == "hr" || name == "img" || name == "input" || name == "link" || name == "meta"
+        || name == "param" || name == "source" || name == "track" || name == "wbr"
+}
+
+priv fn text_value(raw: str) -> str from {} {
+    if !raw.contains("&") { return raw.trim().clone() }
+    decode(raw).trim().clone()
+}
+
+priv fn Page.append_text(mut page: Page, raw: str) {
+    let value = text_value(raw)
+    if !value.is_empty() { page.items.push(Item { source: .Text, value: move value }) }
+}
+
+/// Collect the whole page, skipping navigation and raw script/style blocks.
+/// Use select to limit the scope, name fields, or prefer a particular image.
+pub fn read(html: str) -> Option<Page> from {} {
+    select(html, Selectors {})
+}
+
+/// Stop after the chosen subtree. Without a match use the whole input.
+/// Reject an empty document, over 4 MiB, or more than 128 open elements.
+pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
+    let n = html.len()
+    if n == 0 || n > 4194304 {
+        return .None
+    }
+    let stack: Vec<str> = []
+    let page = Page {}
+    let preferred = false
+    let needle = std.text.ascii_lower_str(fields.preferred_image)
+    let hide: u64 = 0
+    let target: u64 = 0
+    let pos: u64 = 0
+    while pos < n {
+        let tok = lex(html, pos)
+        if tok.next <= pos {
+            break
+        }
+        let start = pos
+        pos = tok.next
+        match tok.kind {
+            .Text => {
+                if hide == 0 { page.append_text(html[start..tok.next]) }
+            }
+            .Open => {
+                if tok.name == "script" || tok.name == "style" {
+                    // A trailing slash on a non-void HTML element does
+                    // not close it. Keep raw text out of the item stream.
+                    if stack.len() >= 128 { return .None }
+                    let (_, next) = raw_span(html, tok.next, tok.name)
+                    pos = next
+                } else {
+                    let attrs = html[tok.lo..tok.hi]
+                    let id = if hide == 0 { attribute(attrs, "id") } else { "" }
+                    let is_ignored = tok.name == "nav" || tok.name == "noscript" ||
+                        (!id.is_empty() && std.text.eq_ignore_ascii_case(id, fields.skip_id))
+                    let visible = hide == 0 && !is_ignored
+                    let select = visible && target == 0 && !id.is_empty() && std.text.eq_ignore_ascii_case(id, fields.content_id)
+                    if select {
+                        page = Page {}
+                        preferred = false
+                    }
+                    if visible {
+                        if tok.name == "a" {
+                            let href = attribute(attrs, "href").trim().clone()
+                            if !href.is_empty() {
+                                page.items.push(Item { source: .Href, value: move href })
+                            }
+                        }
+                        if tok.name == "input" {
+                            let nm = attribute(attrs, "name")
+                            if (!nm.is_empty() && std.text.eq_ignore_ascii_case(nm, fields.password_name)) ||
+                                std.text.eq_ignore_ascii_case(attribute(attrs, "type"), "password") {
+                                page.password = true
+                            }
+                            if !nm.is_empty() && std.text.eq_ignore_ascii_case(nm, fields.code_name) {
+                                page.code = true
+                            }
+                        }
+                        if tok.name == "img" && !preferred {
+                            let src = attribute(attrs, "src")
+                            preferred = !needle.is_empty() && std.text.ascii_lower_str(src).contains(needle)
+                            if page.image.is_empty() || preferred { page.image = move src }
+                        }
+                    }
+                    if !is_void(tok.name) {
+                        if stack.len() >= 128 {
+                            return .None
+                        }
+                        if tok.name == "title" || tok.name == "textarea" {
+                            let (end, next) = raw_span(html, pos, tok.name)
+                            if visible { page.append_text(html[pos..end]) }
+                            if select { return .Some(page) }
+                            pos = next
+                            continue
+                        }
+                        stack.push(tok.name.clone())
+                        if select {
+                            target = stack.len()
+                        }
+                        if hide == 0 && is_ignored {
+                            hide = stack.len()
+                        }
+                    } else if select {
+                        return .Some(page)
+                    }
+                }
+            }
+            .Close => {
+                let found = loop (i: u64 = stack.len()) {
+                    if i == 0 {
+                        break 0
+                    }
+                    if stack[i - 1] == tok.name {
+                        break i
+                    }
+                    continue(i - 1)
+                }
+                if found > 0 {
+                    stack.truncate(found - 1)
+                    if hide > stack.len() {
+                        hide = 0
+                    }
+                    if target > 0 && stack.len() < target {
+                        break
+                    }
+                }
+            }
+            .Junk => {}
+        }
+    }
+    .Some(page)
+}

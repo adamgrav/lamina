@@ -1,0 +1,153 @@
+namespace bench
+
+// Reference extraction using libxml2's HTML document and XML reader.
+// Both paths own the same output fields and leave URL handling to callers.
+pub shareable extern service XML {
+    fn parse(@ptr data: [u8], length: i32, url: u64, charset: std.ffi.CStr, flags: i32) -> u64 = "htmlReadMemory";
+    fn destroy(doc: u64) = "xmlFreeDoc";
+    fn walk(doc: u64) -> u64 = "xmlReaderWalker";
+    fn close(reader: u64) = "xmlFreeTextReader";
+    fn next(reader: u64) -> i32 = "xmlTextReaderRead";
+    fn depth(reader: u64) -> i32 = "xmlTextReaderDepth";
+    fn kind(reader: u64) -> i32 = "xmlTextReaderNodeType";
+    fn name(reader: u64) -> Option<str> = "xmlTextReaderConstName";
+    fn value(reader: u64) -> Option<str> = "xmlTextReaderConstValue";
+    fn attribute(reader: u64, name: std.ffi.CStr) -> i32 = "xmlTextReaderMoveToAttribute";
+    fn element(reader: u64) -> i32 = "xmlTextReaderMoveToElement";
+}
+
+fn attr(r: u64, name: std.ffi.CStr) -> str needs { XML } {
+    if XML.attribute(r, name) != 1 { return "" }
+    let value = (XML.value(r) ?? "").clone()
+    let _ = XML.element(r)
+    value
+}
+
+fn reference(raw: str) -> Option<lamina.Page> needs { XML } {
+    if raw.is_empty() || raw.len() > 4194304 { return .None }
+    // RECOVER, NOERROR, NOWARNING, NONET. UTF-8 only.
+    let doc = XML.parse(std.bytes.of_str(raw), raw.len().to_i32(), 0, c"UTF-8", 2145)
+    if doc == 0 { return .None }
+    defer XML.destroy(doc)
+    let r = XML.walk(doc)
+    if r == 0 { return .None }
+    defer XML.close(r)
+    let page = lamina.Page {}
+    let inside: i32 = -1
+    let skip: i32 = -1
+    let preferred = false
+    loop {
+        let next = XML.next(r)
+        if next == 0 { break }
+        if next < 0 { return .None }
+        let depth = XML.depth(r)
+        if depth <= skip { skip = -1 }
+        if depth <= inside { break }
+        if skip >= 0 { continue }
+        if XML.kind(r) == 1 {
+            let tag = (XML.name(r) ?? "").clone()
+            let id = attr(r, c"id")
+            if tag == "script" || tag == "style" || tag == "noscript" || tag == "nav" || std.text.eq_ignore_ascii_case(id, "nav") {
+                skip = depth
+                continue
+            }
+            if inside < 0 && std.text.eq_ignore_ascii_case(id, "content") {
+                page = lamina.Page {}
+                preferred = false
+                inside = depth
+            }
+            if tag == "input" {
+                let name = attr(r, c"name")
+                if std.text.eq_ignore_ascii_case(name, "pass1") || std.text.eq_ignore_ascii_case(attr(r, c"type"), "password") { page.password = true }
+                if std.text.eq_ignore_ascii_case(name, "security_code") { page.code = true }
+            } else if tag == "img" && !preferred {
+                let src = attr(r, c"src")
+                preferred = std.text.ascii_lower_str(src).contains("captchasecurityimages")
+                if page.image.is_empty() || preferred { page.image = move src }
+            } else if tag == "a" {
+                let href = attr(r, c"href").trim().clone()
+                if !href.is_empty() { page.items.push(lamina.Item { source: .Href, value: move href }) }
+            }
+        } else if XML.kind(r) == 3 {
+            let text = (XML.value(r) ?? "").trim().clone()
+            if !text.is_empty() { page.items.push(lamina.Item { source: .Text, value: move text }) }
+        }
+    }
+    .Some(page)
+}
+
+fn difference(a: lamina.Page, b: lamina.Page) -> str {
+    if a.password != b.password || a.code != b.code { return "inputs" }
+    if a.image != b.image { return "image" }
+    if a.items.len() != b.items.len() { return "items ${a.items.len()} vs ${b.items.len()}" }
+    for i in 0..a.items.len() {
+        if a.items[i].source != b.items[i].source || a.items[i].value != b.items[i].value { return "item $i" }
+    }
+    ""
+}
+
+fn extract(raw: str) -> Option<lamina.Page> from {} {
+    lamina.select(raw, lamina.Selectors {
+        content_id: "content", skip_id: "nav", password_name: "Pass1",
+        code_name: "security_code", preferred_image: "CaptchaSecurityImages"
+    })
+}
+
+fn verify(raw: str) -> str needs { XML } {
+    let .Some(a) = extract(raw) else { return "rejected by library" }
+    let .Some(b) = reference(raw) else { return "rejected by XML" }
+    difference(a, b)
+}
+
+fn sample(raw: str, count: u64, system: bool) -> (u64, u64) needs { XML, std.sys.Clock } {
+    let sum: u64 = 0
+    let start = std.sys.Clock.now()
+    for _ in 0..count {
+        let result = if system { reference(raw) } else { extract(raw) }
+        let .Some(page) = result else { return (0, 0) }
+        sum += page.image.len() + page.items.len()
+    }
+    (std.sys.Clock.now() - start, sum)
+}
+
+fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, XML } {
+    let args = std.os.args()
+    if args.len() == 2 && args[0] == "--decode" {
+        let data = std.sys.Fs.read_text(args[1]) ?? return 1
+        std.sys.Stdio.write_out(lamina.decode(data)) ?? return 1
+        return 0
+    }
+    // Start clean for a process-wide high-water mark. The driver
+    // verifies agreement in a different process before these runs.
+    if args.len() == 2 && (args[0] == "--lamina" || args[0] == "--xml") {
+        let data = std.sys.Fs.read_text(args[1]) ?? return 1
+        let result = if args[0] == "--xml" { reference(data) } else { extract(data) }
+        let .Some(page) = result else { return 2 }
+        // Every measured synthetic document has visible text.
+        if page.items.is_empty() { return 3 }
+        return 0
+    }
+    if args.len() != 3 { return 1 }
+    let raw = std.sys.Fs.read_text(args[0]) ?? return 1
+    let count = std.num.parse_u64(args[1]) ?? return 1
+    let rounds = std.num.parse_u64(args[2]) ?? return 1
+    if count > 10000 || rounds > 100 { return 1 }
+    let mismatch = verify(raw)
+    if !mismatch.is_empty() {
+        std.sys.Stdio.write_out("Mismatch in $mismatch\n") ?? ()
+        return 2
+    }
+    for round in 0..rounds {
+        let xml_first = round % 2 == 1
+        let (one, a) = sample(raw, count, xml_first)
+        let (two, b) = sample(raw, count, !xml_first)
+        if one == 0 || two == 0 || a != b { return 3 }
+        let output = if xml_first { "$two $one\n" } else { "$one $two\n" }
+        std.sys.Stdio.write_out(output) ?? return 1
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, XML } { run() }
+}

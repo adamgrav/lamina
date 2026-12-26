@@ -1,0 +1,13 @@
+Package {
+    name: "bench"
+    version: "0.0.1"
+    src: "src"
+    entry: "bench.main"
+    caps: [.Env, .Fs, .Stdio, .Clock]
+    deps: [Dep { name: "lamina" }]
+    ffi: Ffi {
+        symbols: ["htmlReadMemory", "xml*"]
+        macos: Link { libs: ["xml2"] }
+        linux: Link { libs: ["xml2"] }
+    }
+}

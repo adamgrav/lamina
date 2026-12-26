@@ -1,0 +1,39 @@
+namespace lamina
+
+@derive(Copy, Eq)
+pub enum Source { Text, Href }
+
+pub struct Item {
+    pub source: Source
+    pub value: str
+}
+
+/// Items follow document order. An anchor's href precedes its label.
+pub struct Page {
+    pub password: bool = false
+    pub code: bool = false
+    pub image: str = ""
+    pub items: Vec<Item> = Vec.new()
+}
+
+@derive(Copy, Eq)
+enum Kind { Text, Open, Close, Junk }
+
+struct Token {
+    kind: Kind
+    next: u64
+    name: str = ""
+    lo: u64 = 0
+    hi: u64 = 0
+    self_close: bool = false
+}
+
+/// Match values using ASCII case folding. An empty setting disables that
+/// field-specific match. Password input types and nav tags always apply.
+pub struct Selectors {
+    pub content_id: str = ""
+    pub skip_id: str = ""
+    pub password_name: str = ""
+    pub code_name: str = ""
+    pub preferred_image: str = ""
+}

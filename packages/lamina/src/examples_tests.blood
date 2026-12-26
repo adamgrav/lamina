@@ -1,0 +1,264 @@
+namespace lamina.tests
+
+priv fn form_page(html: str) -> Option<lamina.Page> from {} {
+    lamina.select(html, lamina.Selectors {
+        content_id: "content", skip_id: "nav", password_name: "Pass1",
+        code_name: "security_code", preferred_image: "CaptchaSecurityImages"
+    })
+}
+
+test "a trailing slash cannot expose links in raw text or hidden elements" {
+    let source = "<script/><a href=/s>script</a></script><style /><a href=/c>css</a></style>"
+    let body = "<nav/><input type=password></nav><textarea/><a href=/t></textarea><a href=/out>real</a>"
+    let page = lamina.read("$source$body") ?? lamina.Page {}
+    assert list_is(page, .Href, ["/out"])
+    assert list_is(page, .Text, ["<a href=/t>", "real"])
+    assert !page.password
+}
+
+test "defaults make no site-specific selections" {
+    let source = "<a href=/page>outside</a><p id=content>inside</p><p id=nav>text</p><nav>hidden</nav>"
+    let fields = "<input name=Pass1><input name=security_code><img src=/logo><img src=/CaptchaSecurityImages>"
+    let page = lamina.read("$source$fields") ?? lamina.Page {}
+    assert list_is(page, .Href, ["/page"])
+    assert list_is(page, .Text, ["outside", "inside", "text"])
+    assert !page.code && !page.password && page.image == "/logo"
+    let flag = lamina.read("<input TYPE=password>") ?? lamina.Page {}
+    assert flag.password
+}
+
+priv fn list_is(page: lamina.Page, source: lamina.Source, want: [str]) -> bool {
+    let count: u64 = 0
+    for item in page.items {
+        if item.source == source {
+            if count >= want.len() || item.value != want[count] { return false }
+            count += 1
+        }
+    }
+    count == want.len()
+}
+
+test "link targets precede their labels and stay in source order" {
+    let page = lamina.read("a<a href='one'></a><a href='two'>x<b>y</b></a>z") ?? lamina.Page {}
+    assert page.items.len() == 6
+    assert page.items[0].source == .Text && page.items[0].value == "a"
+    assert page.items[1].source == .Href && page.items[1].value == "one"
+    assert page.items[2].source == .Href && page.items[2].value == "two"
+    assert page.items[3].source == .Text && page.items[3].value == "x"
+    assert page.items[4].source == .Text && page.items[4].value == "y"
+    assert page.items[5].source == .Text && page.items[5].value == "z"
+}
+
+priv fn text_is(html: str, want: [str]) -> bool {
+    match form_page(html) {
+        .Some(p) => list_is(p, .Text, want),
+        .None => false,
+    }
+}
+
+priv fn text_empty(html: str) -> bool {
+    match form_page(html) {
+        .Some(p) => list_is(p, .Text, []),
+        .None => false,
+    }
+}
+
+priv fn links_is(html: str, want: [str]) -> bool {
+    match form_page(html) {
+        .Some(p) => list_is(p, .Href, want),
+        .None => false,
+    }
+}
+
+priv fn links_empty(html: str) -> bool {
+    match form_page(html) {
+        .Some(p) => list_is(p, .Href, []),
+        .None => false,
+    }
+}
+
+priv fn flags_are(html: str, password: bool, code: bool) -> bool {
+    match form_page(html) {
+        .Some(p) => p.password == password && p.code == code,
+        .None => false,
+    }
+}
+
+priv fn image_is(html: str, want: str) -> bool {
+    match form_page(html) {
+        .Some(p) => p.image == want,
+        .None => false,
+    }
+}
+
+priv fn utf8(bytes: [u8]) -> str {
+    std.text.from_utf8_slice(bytes) ?? ""
+}
+
+priv fn nest(tag: str, n: u64, body: str) -> str {
+    let s = ""
+    for _ in 0..n {
+        s.push("<")
+        s.push(tag)
+        s.push(">")
+    }
+    s.push(body)
+    for _ in 0..n {
+        s.push("</")
+        s.push(tag)
+        s.push(">")
+    }
+    s
+}
+
+priv fn max_text() -> str {
+    let s = "0123456789abcdef"
+    for _ in 0..18 {
+        let piece = s.clone()
+        s.push(piece)
+    }
+    s
+}
+
+priv fn br_pile(n: u64) -> str {
+    let s = "<div>"
+    for _ in 0..n {
+        s.push("<br>")
+    }
+    s.push("ok</div>")
+    s
+}
+
+test "input length and depth bounds" {
+    assert lamina.read("").is_none()
+    assert lamina.read(max_text()).is_some()
+    let too_long = max_text()
+    too_long.push("x")
+    assert lamina.read(too_long).is_none()
+    assert text_is(nest("div", 128, "deep"), ["deep"])
+    assert lamina.read(nest("div", 129, "deep")).is_none()
+}
+
+test "trimmed nonblank text runs in document order" {
+    assert text_is("<p>  one   two  </p>\n<p> \t \n </p><p>three</p>", ["one   two", "three"])
+    assert text_is("<div>Hello <b>world</b>!</div>", ["Hello", "world", "!"])
+    assert text_empty(" \n\t ")
+    assert text_is("<p>Привет 日本語 café</p>", ["Привет 日本語 café"])
+}
+
+test "ignored subtrees and junk" {
+    let h = "<!doctype html><p>one</p><!-- <p>comment</p> --><SCRIPT>var a = '</scriptx><p>no</p>';</SCRIPT><style><p>style</p></style><NAV><p>nav</p><a href='/nav'>n</a></NAV><div ID='Nav'><input name=Pass1><img src='/bad.png'><p>nav id</p></div><noscript><p>nos</p></noscript><p>two</p>"
+    assert text_is(h, ["one", "two"])
+    assert links_empty(h)
+    assert flags_are(h, false, false)
+    assert image_is(h, "")
+}
+
+test "form flags are case-insensitive" {
+    assert flags_are("<input name=Pass1>", true, false)
+    assert flags_are("<INPUT NAME='pass1'>", true, false)
+    assert flags_are("<input type='PassWord'>", true, false)
+    assert flags_are("<input name=Pass2 type=text>", false, false)
+    assert flags_are("<input name=security_code>", false, true)
+    assert flags_are("<input NAME=\"SECURITY_CODE\" TYPE=\"text\">", false, true)
+    assert flags_are("<input name=Pass1 type=password><input name=security_code>", true, true)
+}
+
+test "image chooses nonempty source and prefers captcha" {
+    assert image_is("<img src=''><img SRC='logo.png'><img src='/img/CaptchaSecurityImages.php'><img src='later.png'><img src='/x/CaptchaSecurityImages2.png'>", "/img/CaptchaSecurityImages.php")
+    assert image_is("<img src=''><img src=first.png><img src=second.png>", "first.png")
+    assert image_is("<img src='a&amp;b.png'>", "a&b.png")
+    assert image_is("<p>no image</p>", "")
+}
+
+test "anchors collect trimmed decoded href" {
+    let h = "<a HREF=\" /a?x=1&amp;y=2 \">  first  </a><a href=/b/c>second</a>"
+    assert links_is(h, ["/a?x=1&y=2", "/b/c"])
+    assert text_is(h, ["first", "second"])
+    let odd = "<a href=''>empty</a><a href='   '>blank</a><a>missing</a><a href='../x/./y?q=1#f'>path</a>"
+    assert links_is(odd, ["../x/./y?q=1#f"])
+    assert text_is(odd, ["empty", "blank", "missing", "path"])
+}
+
+test "entities decode once in text and attributes" {
+    let rep = utf8(b"\xef\xbf\xbd")
+    let nbsp = utf8(b"\xc2\xa0")
+    let grin = utf8(b"\xf0\x9f\x98\x80")
+    assert text_is("<p>&amp; &lt; &gt; &quot; &apos; &#65; &#x42; &amp;lt; &amp;#65;</p>", ["& < > \" ' A B &lt; &#65;"])
+    assert text_is("<p>a&nbsp;b</p>", ["a${nbsp}b"])
+    assert text_is("<p>&copy; &amp &#65 &#x41; &#0; &#xD800; &#x110000;</p>", ["© &amp &#65 A ${rep} ${rep} ${rep}"])
+    assert text_is("<p>&#128512;</p>", [grin])
+    assert links_is("<a href='/p?x=1&amp;y=2'>go</a>", ["/p?x=1&y=2"])
+    assert image_is("<img src='a&amp;b.png'>", "a&b.png")
+    assert text_is("<div ID='cont&#101;nt'><p>inside</p></div><p>outside</p>", ["inside"])
+}
+
+test "content subtree keeps only first visible subtree" {
+    let h = "<nav><div id=content><p>hidden</p><a href='/hidden'>h</a></div></nav><p>before</p><a href='/before'>bl</a><input name=Pass1><img src='/before.png'><section ID='CoNtEnT'><p> inside </p><a HREF='/in'>in</a><img src='/in.png'><input name=security_code></section><p>after</p><div id=content><p>second</p><a href='/second'>s</a></div>"
+    assert text_is(h, ["inside","in"])
+    assert links_is(h, ["/in"])
+    assert image_is(h, "/in.png")
+    assert flags_are(h, false, true)
+}
+
+test "nesting, void tags and mismatched closes" {
+    assert text_is("<div><p>outer <b>bold <i>it</i></b> tail</p></div>", ["outer", "bold", "it", "tail"])
+    assert text_is("<div><p>a</span>b</p>c</div>", ["a", "b", "c"])
+    assert text_is("<p>a<br>b<img src=x>c<hr>d</p>", ["a", "b", "c", "d"])
+    assert image_is("<p>a<br>b<img src=x>c<hr>d</p>", "x")
+    assert text_is(br_pile(200), ["ok"])
+}
+
+test "malformed and truncated snippets are tolerated" {
+    assert text_is("<p>ok<p", ["ok"])
+    assert text_is("<div>a <!-- unterminated", ["a"])
+    assert text_is("<div><p>unclosed", ["unclosed"])
+    assert text_is("1 < 2 <p>ok</p>", ["1 < 2", "ok"])
+    assert text_is("<p>α < β < 3</p>1<2 &lt;3", ["α < β < 3", "1<2 <3"])
+    assert text_is("a << 2 <", ["a << 2 <"])
+    assert text_empty("<p")
+    assert text_is("<!DOCTYPE html><p>x</p>", ["x"])
+    assert text_is("a</div>b", ["a", "b"])
+}
+
+test "case-insensitive image preference resets at the selected subtree" {
+    let source = "<img src='/CaptchaSecurityImages/0'><div id=content><img src=logo><img src='/captchasecurityIMAGES/1'><img src='/CaptchaSecurityImages/2'></div>"
+    assert image_is(source, "/captchasecurityIMAGES/1")
+}
+
+test "unquoted path ending in slash includes that slash" {
+    assert links_is("<a href=/link/>text</a>", ["/link/"])
+    assert image_is("<img src=/image/>", "/image/")
+    assert image_is("<img src='/image'/>", "/image")
+}
+
+test "custom selectors and disabled selectors" {
+    let doc = "<a href='/before'></a><main id=deck><div id=ads>omit</div><img src=logo><img src=/Icons/Mark><input name=secret><input name=code><a href='/inside'>body</a></main>"
+    let custom = lamina.Selectors { content_id: "DECK", skip_id: "ads", password_name: "secret", code_name: "code", preferred_image: "icons" }
+    let chosen = lamina.select(doc, custom) ?? lamina.Page {}
+    assert chosen.password && chosen.code && chosen.image == "/Icons/Mark"
+    assert list_is(chosen, .Href, ["/inside"]) && list_is(chosen, .Text, ["body"])
+    let none = lamina.Selectors { content_id: "", skip_id: "", password_name: "", code_name: "", preferred_image: "" }
+    let whole = lamina.select("<input><img src=logo><img src=other><p>one</p><p id=content>two</p>", none) ?? lamina.Page {}
+    assert !whole.password && !whole.code && whole.image == "logo" && list_is(whole, .Text, ["one", "two"])
+}
+
+test "title and textarea treat markup as text and decode references" {
+    let title = "<title>A &amp; B <img src=private></TiTlE>"
+    let body = "<textarea><a href='inner'>hi</a> &#65; </textareax><input type=password></TEXTAREA >"
+    let page = "$title$body<a href='outer'>Go</a>"
+    assert text_is(page, ["A & B <img src=private>", "<a href='inner'>hi</a> A </textareax><input type=password>", "Go"])
+    assert links_is(page, ["outer"]) && flags_are(page, false, false) && image_is(page, "")
+    assert text_is("<textarea id=content>  1 < 2 </textarea><p>after</p>", ["1 < 2"])
+    assert text_is("<nav><textarea></nav></textarea></nav>outside", ["outside"])
+    assert text_is("<textarea>unclosed &lt;x&gt;", ["unclosed <x>"])
+}
+
+test "read an article with a link" {
+    let source = "<nav>Home</nav><main id=article>Read <a href='/a?x=1&amp;y=2'>more</a></main>"
+    let page = lamina.select(source, lamina.Selectors { content_id: "article" }) ?? lamina.Page {}
+    assert page.items.len() == 3
+    assert page.items[0].source == .Text && page.items[0].value == "Read"
+    assert page.items[1].source == .Href && page.items[1].value == "/a?x=1&y=2"
+    assert page.items[2].source == .Text && page.items[2].value == "more"
+}

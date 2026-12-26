@@ -1,0 +1,70 @@
+namespace lamina
+
+test "plain and non-ascii text is preserved" {
+    assert decode("") == ""
+    assert decode("plain text") == "plain text"
+    assert decode("café 日本語 😀") == "café 日本語 😀"
+}
+
+test "named entities decode once" {
+    assert decode("&amp;&apos;&quot;&lt;&gt;") == "&'\"<>"
+    assert decode("&nbsp;") == std.text.from_scalar(160)
+    assert decode("&amp;lt;&amp;amp;") == "&lt;&amp;"
+    assert decode("a&amp;b") == "a&b"
+}
+
+test "decimal and hex references decode" {
+    assert decode("&#65;&#x42;&#X43;") == "ABC"
+    assert decode("&#00065;") == "A"
+    assert decode("&#128512;") == std.text.from_scalar(128512)
+    assert decode("&#x1F600;") == std.text.from_scalar(128512)
+    assert decode("&#xD7FF;") == std.text.from_scalar(55295)
+    assert decode("&#xE000;") == std.text.from_scalar(57344)
+    assert decode("&#x10FFFF;") == std.text.from_scalar(1114111)
+}
+
+test "HTML numeric references remap legacy C1 codes" {
+    assert decode("&#128; &#x85; &#x91;&#x92; &#150; &#159;") == "€ … ‘’ – Ÿ"
+    assert decode("&#129;") == std.text.from_scalar(129)
+    assert decode("&#160;") == std.text.from_scalar(160)
+}
+
+test "invalid scalars become replacement character" {
+    let r = std.text.from_scalar(65533)
+    assert decode("&#0;") == r
+    assert decode("&#x0;") == r
+    assert decode("&#xD800;") == r
+    assert decode("&#xDFFF;") == r
+    assert decode("&#x110000;") == r
+    assert decode("&#999999999999999999999999;") == r
+}
+
+test "unsupported and malformed references are preserved" {
+    assert decode("&bogus;&AMP;&nbsp") == "&bogus;&&nbsp"
+    assert decode("&amp") == "&amp"
+    assert decode("&#65") == "&#65"
+    assert decode("&#;&#x;&#xZZ;&#12a;") == "&#;&#x;&#xZZ;&#12a;"
+    assert decode("&;&") == "&;&"
+    assert decode("x & y &amp; z") == "x & y & z"
+}
+
+test "truncated references keep their prefix" {
+    assert decode("&am") == "&am"
+    assert decode("&#x1F6") == "&#x1F6"
+    assert decode("a&amp") == "a&amp"
+    assert decode("&nb") == "&nb"
+}
+
+test "HTML named references include two scalars, aliases and the longest name" {
+    assert decode("&NotEqualTilde;") == decode("&#x2242;&#x338;")
+    assert decode("&fjlig;&lang;&rang;&AMP;") == "fj⟨⟩&"
+    assert decode("&CounterClockwiseContourIntegral;") == "∳"
+    assert decode("&CounterClockwiseContourIntegralx;") == "&CounterClockwiseContourIntegralx;"
+}
+
+test "classic names, case sensitivity and long unknowns" {
+    assert decode("&eacute; &pound; &copy; &rarr; &Omega; &thetasym;") == "é £ © → Ω ϑ"
+    assert decode("&Alpha; &alpha; &ALPHA; &amp;euro;") == "Α α &ALPHA; &euro;"
+    assert decode("&amp2; &unknownly; &FraNce; &a☀; &; &") == "&amp2; &unknownly; &FraNce; &a☀; &; &"
+    assert decode("&".repeat(8192)) == "&".repeat(8192)
+}

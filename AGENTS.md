@@ -1,0 +1,10 @@
+# Lamina
+
+Lamina is a pure Blood library for collecting fields from UTF-8 HTML. Read the API and limitations in [README.md](README.md) first.
+
+- Keep the library in `packages/lamina` free of FFI, I/O, network operations and dependencies outside the standard library. The separate comparison executable can link libxml2.
+- Use `nix develop`, `blood guide`, and the skill next to the pinned compiler. Run `BLOOD_NO_VERDICT_CACHE=1 blood test packages/lamina`, `blood check`, and lint both packages. Use the README for sanitizers and differential tests.
+- Generate `names.blood` using `python3 entities.py`. Check with `python3 entities.py --check`. Preserve the source attribution when redistributing data.
+- Use only small, synthetic regression cases. Keep real websites, credentials and private captures out of fixtures and logs.
+- Review an output difference before deciding which reader to change. Check all fields before timing either implementation. Report versions, test conditions and coverage alongside results.
+- Ask before creating a GitHub repository, publishing or changing visibility. Any new GitHub repository must be private.

@@ -1,0 +1,192 @@
+namespace lamina
+
+test "lex text runs" {
+    let a = lex("ab<cd", 0)
+    assert a.kind is .Text
+    assert a.next == 2
+    assert a.name.is_empty()
+    let b = lex("ab<cd", 3)
+    assert b.kind is .Text
+    assert b.next == 5
+    let c = lex("plain", 0)
+    assert c.kind is .Text
+    assert c.next == 5
+}
+
+test "lex open attributes span and lower-case name" {
+    let html = "<DIV ID=x Class='a>b'>"
+    let t = lex(html, 0)
+    assert t.kind is .Open
+    assert t.name == "div"
+    assert t.next == html.len()
+    assert t.lo == 4
+    assert t.hi == 21
+    assert html[t.lo..t.hi] == " ID=x Class='a>b'"
+    assert !t.self_close
+}
+
+test "lex quoted angle brackets" {
+    let html = "<a title=\"1>2\" href='x>y'>"
+    let t = lex(html, 0)
+    assert t.kind is .Open
+    assert t.name == "a"
+    assert t.next == html.len()
+    assert t.lo == 2
+    assert t.hi == html.len() - 1
+    assert html[t.lo..t.hi] == " title=\"1>2\" href='x>y'"
+    assert !t.self_close
+}
+
+test "lex self closing and unquoted slash" {
+    let br = lex("<br/>", 0)
+    assert br.kind is .Open
+    assert br.name == "br"
+    assert br.next == 5
+    assert br.lo == 3
+    assert br.hi == 3
+    assert br.self_close
+    let img = "<img src=x />"
+    let it = lex(img, 0)
+    assert it.kind is .Open
+    assert it.name == "img"
+    assert it.next == img.len()
+    assert it.lo == 4
+    assert it.hi == 11
+    assert img[it.lo..it.hi] == " src=x "
+    assert it.self_close
+    let a = "<a href=/a/b>"
+    let at = lex(a, 0)
+    assert at.kind is .Open
+    assert !at.self_close
+    assert at.hi == 12
+    assert a[at.lo..at.hi] == " href=/a/b"
+}
+
+test "lex close tag" {
+    let html = "</DIV >"
+    let t = lex(html, 0)
+    assert t.kind is .Close
+    assert t.name == "div"
+    assert t.next == 7
+    let spaced = lex("</ span>", 0)
+    assert spaced.kind is .Close
+    assert spaced.name == "span"
+    assert spaced.next == 8
+    let attrs = lex("</p class=x>", 0)
+    assert attrs.kind is .Close
+    assert attrs.name == "p"
+    assert attrs.next == 12
+}
+
+test "lex comments and declarations" {
+    let comment = "<!-- a > b -->x"
+    let c = lex(comment, 0)
+    assert c.kind is .Junk
+    assert c.next == 14
+    let after = lex(comment, c.next)
+    assert after.kind is .Text
+    assert after.next == comment.len()
+    let truncated = "<!-- open > still open"
+    assert lex(truncated, 0).kind is .Junk
+    assert lex(truncated, 0).next == truncated.len()
+    let doctype = "<!DOCTYPE html>"
+    let d = lex(doctype, 0)
+    assert d.kind is .Junk
+    assert d.next == doctype.len()
+    let quoted = "<!doctype x \"a>b\">"
+    assert lex(quoted, 0).next == quoted.len()
+    let pi = "<?pi?>"
+    assert lex(pi, 0).kind is .Junk
+    assert lex(pi, 0).next == pi.len()
+}
+
+test "lex invalid and truncated tags" {
+    let html = "1 < 2 <b>x"
+    let literal = lex(html, 2)
+    assert literal.kind is .Text && literal.next == 6
+    assert lex(html, 0).next == 6
+    let text = lex(html, 3)
+    assert text.kind is .Text
+    assert text.next == 6
+    let open = lex(html, 6)
+    assert open.kind is .Open
+    assert open.name == "b"
+    assert open.next == 9
+    let lone = lex("<", 0)
+    assert lone.kind is .Text
+    assert lone.next == 1
+    let bang = lex("<!", 0)
+    assert bang.kind is .Junk
+    assert bang.next == 2
+    let empty_close = lex("</>", 0)
+    assert empty_close.kind is .Junk
+    assert empty_close.next == 1
+    let unclosed = "<div title=\"unterminated>"
+    let u = lex(unclosed, 0)
+    assert u.kind is .Junk
+    assert u.next == unclosed.len()
+    let truncated = "<div"
+    let tr = lex(truncated, 0)
+    assert tr.kind is .Junk
+    assert tr.next == truncated.len()
+}
+
+test "lex non-ascii text advances at utf8 boundaries" {
+    let s = "héllo<b>"
+    let t = lex(s, 0)
+    assert t.kind is .Text
+    assert t.next == "héllo".len()
+    let tag = lex(s, t.next)
+    assert tag.kind is .Open
+    assert tag.name == "b"
+    assert tag.next == s.len()
+}
+
+test "lex progress on every offset" {
+    let s = "<DIV a='1>2'/>t<!--c-->x</p>"
+    assert s.len() == 28
+    let i: u64 = 0
+    while i < s.len() {
+        let t = lex(s, i)
+        assert t.next > i
+        assert t.next <= s.len()
+        i = t.next
+    }
+}
+
+priv fn skip_raw(html: str, at: u64, name: str) -> u64 {
+    let (_, next) = raw_span(html, at, name)
+    next
+}
+
+test "skip_raw basic and case insensitive" {
+    let html = "abc</script>tail"
+    assert skip_raw(html, 0, "script") == 12
+    assert html[12..] == "tail"
+    let mixed = "x</ScRiPt>y"
+    assert skip_raw(mixed, 0, "ScRiPt") == 10
+    assert mixed[10..] == "y"
+    assert skip_raw("a</SCRIPT foo>b", 0, "script") == 14
+}
+
+test "skip_raw looks past false end prefixes" {
+    let html = "x</scriptx>y</script>z"
+    let end = skip_raw(html, 0, "script")
+    assert end == 21
+    assert html[end..] == "z"
+    let short = "a</scrip</script>b"
+    let e2 = skip_raw(short, 0, "script")
+    assert e2 == 17
+    assert short[e2..] == "b"
+    let nested = "x</script</script>y"
+    let e3 = skip_raw(nested, 0, "script")
+    assert nested[e3..] == "y"
+}
+
+test "skip_raw eof and empty name" {
+    let no_close = "a</scriptx>b"
+    assert skip_raw(no_close, 0, "script") == no_close.len()
+    let truncated = "a</script"
+    assert skip_raw(truncated, 0, "script") == truncated.len()
+    assert skip_raw("abc", 1, "") == 1
+}

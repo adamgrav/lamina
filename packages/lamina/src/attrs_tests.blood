@@ -1,0 +1,58 @@
+namespace lamina
+
+test "matching_names_and_first_wins" {
+    assert attribute(" id=\"one\" id='two'", "id") == "one"
+    assert attribute("ID=first class=second", "id") == "first"
+    assert attribute(" id=value ", "id") == "value"
+    assert attribute("data-id=no id=yes", "id") == "yes"
+    assert attribute("idx=no id=yes", "id") == "yes"
+    assert attribute("id2=no id=yes", "id") == "yes"
+    assert attribute(" id=yes", "idx") == ""
+    assert attribute(" id=yes", "id2") == ""
+    assert attribute("", "id") == ""
+}
+
+test "quotes_spaces_and_empty_values" {
+    assert attribute(" title=\"hello world\"", "title") == "hello world"
+    assert attribute(" title='a=b > c'", "title") == "a=b > c"
+    assert attribute(" title = \"spaced\" ", "title") == "spaced"
+    assert attribute("title='single'", "title") == "single"
+    assert attribute(" title=\"\"", "title") == ""
+    assert attribute(" title=''", "title") == ""
+    assert attribute(" title=", "title") == ""
+    assert attribute(" title = unquoted", "title") == "unquoted"
+    assert attribute(" title=\"unterminated", "title") == "unterminated"
+    assert attribute("\ttitle\n=\r\"x\"", "title") == "x"
+}
+
+test "boolean_flags_and_separation" {
+    assert attribute(" disabled id=next", "disabled") == ""
+    assert attribute(" disabled id=next", "id") == "next"
+    assert attribute("disabled checked", "checked") == ""
+    assert attribute(" disabled ", "disabled") == ""
+    assert attribute(" disabled ", "missing") == ""
+    assert attribute(" a b=two", "a") == ""
+    assert attribute(" a b=two", "b") == "two"
+    assert attribute(" a=1 b", "a") == "1"
+    assert attribute(" a=1 b", "b") == ""
+}
+
+test "unquoted_values_keep_slashes_and_punctuation" {
+    assert attribute(" src=/img/logo.png alt=logo", "src") == "/img/logo.png"
+    assert attribute(" src=/img/logo.png alt=logo", "alt") == "logo"
+    assert attribute(" href=/a/b/c?x=1", "href") == "/a/b/c?x=1"
+    assert attribute(" src=/a/b.png/", "src") == "/a/b.png/"
+    assert attribute(" src=\"/a/b.png\"", "src") == "/a/b.png"
+    assert attribute(" data-x=abc/def", "data-x") == "abc/def"
+    assert attribute(" rel=next/prev class=end", "rel") == "next/prev"
+}
+
+test "malformed_and_trailing_slash" {
+    assert attribute(" src=x/>", "src") == "x/"
+    assert attribute(" id=a / class=b", "id") == "a"
+    assert attribute(" id=a / class=b", "class") == "b"
+    assert attribute(" =no id=yes", "id") == "yes"
+    assert attribute(" / id=yes", "id") == "yes"
+    assert attribute(" id=a\"b\" alt=x", "id") == "a\"b\""
+    assert attribute(" id=a\"b\" alt=x", "alt") == "x"
+}

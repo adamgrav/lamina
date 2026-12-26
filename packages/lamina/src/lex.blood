@@ -1,0 +1,155 @@
+namespace lamina
+
+fn ascii_space(c: u8) -> bool {
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 12
+}
+
+priv fn ascii_alpha(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+priv fn ascii_lower_byte(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+
+priv fn name_delim(c: u8) -> bool {
+    ascii_space(c) || c == '/' || c == '>'
+}
+
+priv fn scan_tag_end(html: str, from: u64) -> u64 {
+    let n = html.len()
+    let i = from
+    let quote: u8 = 0
+    let end = n
+    while i < n && end == n {
+        let c = html.byte(i)
+        if quote != 0 {
+            if c == quote { quote = 0 }
+        } else if c == '"' || c == '\'' {
+            quote = c
+        } else if c == '>' {
+            end = i
+        }
+        i += 1
+    }
+    end
+}
+
+// Treat comparisons such as “3 < 5” as text, without splitting the run.
+priv fn markup(html: str, at: u64) -> bool {
+    if at + 1 >= html.len() || html.byte(at) != '<' { return false }
+    let b = html.byte(at + 1)
+    ascii_alpha(b) || b == '!' || b == '?' || b == '/'
+}
+
+fn lex(html: str, at: u64) -> Token from {} {
+    let n = html.len()
+    if at >= n {
+        return Token { kind: .Junk, next: n }
+    }
+    if !markup(html, at) {
+        let next = std.text.find_byte_in(html, at + 1, n, '<')
+        while next < n && !markup(html, next) {
+            next = std.text.find_byte_in(html, next + 1, n, '<')
+        }
+        return Token { kind: .Text, next }
+    }
+    if at + 4 <= n && html.byte(at + 1) == '!' && html.byte(at + 2) == '-' && html.byte(at + 3) == '-' {
+        let close = html.find_from("-->", at + 4) ?? n
+        let next = if close + 3 <= n { close + 3 } else { n }
+        return Token { kind: .Junk, next: next }
+    }
+    let second = html.byte(at + 1)
+    if second == '!' || second == '?' {
+        let end = scan_tag_end(html, at + 2)
+        let next = if end < n { end + 1 } else { n }
+        return Token { kind: .Junk, next: next }
+    }
+    if second == '/' {
+        let i = at + 2
+        while i < n && ascii_space(html.byte(i)) {
+            i += 1
+        }
+        if i >= n || !ascii_alpha(html.byte(i)) {
+            return Token { kind: .Junk, next: at + 1 }
+        }
+        let name_lo = i
+        i += 1
+        while i < n && !name_delim(html.byte(i)) {
+            i += 1
+        }
+        let end = scan_tag_end(html, i)
+        if end >= n {
+            return Token { kind: .Junk, next: n }
+        }
+        return Token {
+            kind: .Close
+            next: end + 1
+            name: std.text.ascii_lower_str(html[name_lo..i].clone())
+        }
+    }
+    if ascii_alpha(second) {
+        let name_lo = at + 1
+        let name_hi = name_lo + 1
+        while name_hi < n && !name_delim(html.byte(name_hi)) {
+            name_hi += 1
+        }
+        let end = scan_tag_end(html, name_hi)
+        if end >= n {
+            return Token { kind: .Junk, next: n }
+        }
+        // An unquoted URL ending in a slash includes that slash.
+        let self_close = end > name_hi && html.byte(end - 1) == '/' &&
+            (end == name_hi + 1 || ascii_space(html.byte(end - 2)) ||
+            html.byte(end - 2) == '"' || html.byte(end - 2) == '\'')
+        let attrs_hi = if self_close { end - 1 } else { end }
+        return Token {
+            kind: .Open
+            next: end + 1
+            name: std.text.ascii_lower_str(html[name_lo..name_hi].clone())
+            lo: name_hi
+            hi: attrs_hi
+            self_close: self_close
+        }
+    }
+    Token { kind: .Junk, next: at + 1 }
+}
+
+// The first offset ends the text. The second resumes the tokenizer after
+// the matching end tag. A missing end tag consumes the rest of the input.
+fn raw_span(html: str, at: u64, name: str) -> (u64, u64) {
+    let n = html.len()
+    if name.is_empty() || at >= n {
+        return (at, at)
+    }
+    let name_len = name.len()
+    let i = at
+    while i < n {
+        if html.byte(i) == '<' && i + 2 <= n && html.byte(i + 1) == '/'
+            && name_len <= n - i - 2 {
+            let start = i + 2
+            let k: u64 = 0
+            let matches = true
+            while k < name_len && matches {
+                if ascii_lower_byte(html.byte(start + k)) != ascii_lower_byte(name.byte(k)) {
+                    matches = false
+                } else {
+                    k += 1
+                }
+            }
+            if matches {
+                let after = start + name_len
+                if after >= n {
+                    return (n, n)
+                }
+                let b = html.byte(after)
+                if ascii_space(b) || b == '>' || b == '/' {
+                    let end = scan_tag_end(html, after)
+                    if end < n { return (i, end + 1) } else { return (n, n) }
+                }
+            }
+        }
+        i += 1
+    }
+    (n, n)
+}

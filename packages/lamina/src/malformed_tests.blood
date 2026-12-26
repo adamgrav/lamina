@@ -1,0 +1,41 @@
+namespace lamina
+
+// Build malformed snippets from valid UTF-8 fragments. Every token must
+// advance to an in-bounds scalar boundary, even when a value is truncated.
+test "generated malformed fragments always make progress" {
+    let chunks: Vec<str> = [
+        "<", ">", "x", "/", "«", "💡", "屋根", "\t", " ", "\n", "&#x", "&#12", ";",
+        "=", "'", "\"", "<a ", " href='", "id=nav", "<!--", "--", " -->", "content",
+        "><b>", "</style>", "<style>", "<script>", "</SCRIPT>", "<img src=",
+        "type=password", "&#429496729600;", "<noscript>", "</nav>", "</", "\0"
+    ]
+    let state: u64 = 171
+    for i in 0..4096 {
+        let snippet = ""
+        for _ in 0..(i % 43 + 1) {
+            state = (state * 48271) % 2147483647
+            snippet.push(chunks[state % chunks.len()])
+        }
+        let at: u64 = 0
+        while at < snippet.len() {
+            let item = lex(snippet, at)
+            assert item.next > at && item.next <= snippet.len()
+            let piece = snippet[at..item.next]
+            assert piece.len() == item.next - at
+            if item.kind == .Open {
+                assert at < item.lo && item.lo <= item.hi && item.hi < item.next
+                let _ = attribute(snippet[item.lo..item.hi], "id")
+            }
+            at = item.next
+        }
+        assert read(snippet).is_some()
+    }
+}
+
+test "long truncated input and repeated raw tag prefixes remain bounded" {
+    let big = "9".repeat(262144)
+    let raw = "</scriptx>".repeat(30000)
+    let .Some(page) = read("<p>&#${big};</p><SCRIPT>${raw}</script><p>end</p>") else { assert false; return }
+    assert page.items.len() == 2 && page.items[0].value == std.text.from_scalar(65533) && page.items[1].value == "end"
+    assert read("<a title='${big}").is_some()
+}

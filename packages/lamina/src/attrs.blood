@@ -1,0 +1,58 @@
+namespace lamina
+
+priv fn attr_name_end(b: u8) -> bool {
+    ascii_space(b) || b == '=' || b == '/' || b == '>'
+}
+
+fn attribute(raw: str, query: str) -> str from {} {
+    if query.is_empty() { return "" }
+    let n = raw.len()
+    let i = 0
+    while i < n {
+        while i < n && (ascii_space(raw.byte(i)) || raw.byte(i) == '/') {
+            i += 1
+        }
+        if i >= n || raw.byte(i) == '>' { return "" }
+        let name_lo = i
+        while i < n && !attr_name_end(raw.byte(i)) {
+            i += 1
+        }
+        let name_hi = i
+        if name_hi == name_lo {
+            i += 1
+        } else {
+            let matched = std.text.eq_ignore_ascii_case(raw[name_lo..name_hi], query)
+            while i < n && ascii_space(raw.byte(i)) {
+                i += 1
+            }
+            let val_lo = i
+            let val_hi = i
+            if i < n && raw.byte(i) == '=' {
+                i += 1
+                while i < n && ascii_space(raw.byte(i)) {
+                    i += 1
+                }
+                if i < n && (raw.byte(i) == '"' || raw.byte(i) == '\'') {
+                    let quote = raw.byte(i)
+                    i += 1
+                    val_lo = i
+                    while i < n && raw.byte(i) != quote {
+                        i += 1
+                    }
+                    val_hi = i
+                    if i < n { i += 1 }
+                } else {
+                    val_lo = i
+                    while i < n && !ascii_space(raw.byte(i)) && raw.byte(i) != '>' {
+                        i += 1
+                    }
+                    val_hi = i
+                }
+            }
+            if matched {
+                return decode(raw[val_lo..val_hi].clone())
+            }
+        }
+    }
+    ""
+}
