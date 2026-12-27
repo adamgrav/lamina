@@ -8,12 +8,24 @@ priv fn ascii_alpha(c: u8) -> bool {
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-priv fn ascii_lower_byte(c: u8) -> u8 {
-    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
-}
-
 priv fn name_delim(c: u8) -> bool {
     ascii_space(c) || c == '/' || c == '>'
+}
+
+// Detect uppercase while locating the end of the name. Lowercase tags
+// can use the owned slice directly.
+priv fn tag_name(html: str, start: u64) -> (str, u64) from {} {
+    let i = start
+    let upper = false
+    while i < html.len() {
+        let c = html.byte(i)
+        if name_delim(c) { break }
+        if c >= 'A' && c <= 'Z' { upper = true }
+        i += 1
+    }
+    let raw = html[start..i].clone()
+    if upper { return (std.text.ascii_lower_str(raw), i) }
+    (raw, i)
 }
 
 // Use the same value boundaries as attribute extraction. Quotes in
@@ -94,27 +106,19 @@ fn lex(html: str, at: u64) -> Token from {} {
         if i >= n || !ascii_alpha(html.byte(i)) {
             return Token { kind: .Junk, next: at + 1 }
         }
-        let name_lo = i
-        i += 1
-        while i < n && !name_delim(html.byte(i)) {
-            i += 1
-        }
-        let (end, _) = scan_tag_end(html, i, false)
+        let (name, name_hi) = tag_name(html, i)
+        let (end, _) = scan_tag_end(html, name_hi, false)
         if end >= n {
             return Token { kind: .Junk, next: n }
         }
         return Token {
             kind: .Close
             next: end + 1
-            name: std.text.ascii_lower_str(html[name_lo..i].clone())
+            name: move name
         }
     }
     if ascii_alpha(second) {
-        let name_lo = at + 1
-        let name_hi = name_lo + 1
-        while name_hi < n && !name_delim(html.byte(name_hi)) {
-            name_hi += 1
-        }
+        let (name, name_hi) = tag_name(html, at + 1)
         let (end, self_close) = scan_tag_end(html, name_hi, false)
         if end >= n {
             return Token { kind: .Junk, next: n }
@@ -123,7 +127,7 @@ fn lex(html: str, at: u64) -> Token from {} {
         return Token {
             kind: .Open
             next: end + 1
-            name: std.text.ascii_lower_str(html[name_lo..name_hi].clone())
+            name: move name
             lo: name_hi
             hi: attrs_hi
             self_close: self_close
@@ -139,32 +143,18 @@ fn raw_span(html: str, at: u64, name: str) -> (u64, u64) {
     if name.is_empty() || at >= n {
         return (at, at)
     }
-    let name_len = name.len()
-    let i = at
-    while i < n {
-        if html.byte(i) == '<' && i + 2 <= n && html.byte(i + 1) == '/'
-            && name_len <= n - i - 2 {
-            let start = i + 2
-            let k: u64 = 0
-            let matches = true
-            while k < name_len && matches {
-                if ascii_lower_byte(html.byte(start + k)) != ascii_lower_byte(name.byte(k)) {
-                    matches = false
-                } else {
-                    k += 1
-                }
-            }
-            if matches {
-                let after = start + name_len
-                if after >= n {
-                    return (n, n)
-                }
-                let b = html.byte(after)
-                if ascii_space(b) || b == '>' || b == '/' {
-                    let (end, _) = scan_tag_end(html, after, false)
-                    if end < n { return (i, end + 1) } else { return (n, n) }
-                }
-            }
+    // Skip the initial run in bulk. Scan later candidates inline so
+    // adjacent '<' characters do not each trigger a vector search.
+    let i = std.text.find_byte_in(html, at, n, '<')
+    let width = name.len() + 2
+    while i + width < n {
+        let after = i + width
+        // The delimiter is ASCII, so both offsets are UTF-8 boundaries.
+        if html.byte(i) == '<' && html.byte(i + 1) == '/' && name_delim(html.byte(after)) &&
+            std.text.eq_ignore_ascii_case(html[i + 2..after], name) {
+            let (end, _) = scan_tag_end(html, after, false)
+            if end < n { return (i, end + 1) }
+            break
         }
         i += 1
     }

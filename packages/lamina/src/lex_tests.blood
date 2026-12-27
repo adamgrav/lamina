@@ -190,3 +190,12 @@ test "skip_raw eof and empty name" {
     assert skip_raw(truncated, 0, "script") == truncated.len()
     assert skip_raw("abc", 1, "") == 1
 }
+
+test "raw close candidates can overlap or land inside a UTF-8 scalar" {
+    let source = "a < b <</scriptx></scrip😀></scriπ><</SCRIPT >z"
+    let (end, next) = raw_span(source, 0, "script")
+    assert source[end..next] == "</SCRIPT >"
+    assert source[next..] == "z"
+    let run = "<".repeat(8192)
+    assert skip_raw("${run}</style>after", 0, "style") == run.len() + 8
+}
