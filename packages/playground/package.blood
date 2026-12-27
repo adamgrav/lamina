@@ -1,0 +1,10 @@
+Package {
+    name: "playground"
+    caps: []
+    src: "src"
+    deps: [Dep { name: "lamina", caps: [] }]
+    ffi: Ffi {
+        symbols: ["read_fields"]
+        common: Link { ld_flags: ["--export-memory"] }
+    }
+}

@@ -24,6 +24,10 @@ The earlier 0.0.1 manifest identified a local prototype.
   initial run of raw text with the standard library’s byte search.
 - Exercise truncated UTF-8 snippets, selection precedence, void elements,
   depth and byte limits, and recipes for links, forms and excerpts.
+- Check a tagged install with an empty package cache and a frozen offline
+  rebuild. Verify the licenses and installed bytes as well as the example.
+- Add a [local playground](packages/playground/README.md) built from the
+  same reader, with fields, JSON and a generated Blood test for each input.
 - Include the character reference data notice and generator, a pinned
   library shell, a sample consumer and a reproducible source archive check.
 

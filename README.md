@@ -23,9 +23,14 @@ returns the visible fields of the whole page. An empty or oversized document,
 or excessive nesting, returns `.None`. The test uses an empty page on
 rejection so the assertion fails.
 
-**0.1.0 release candidate** · Blood 0.0.25 · [API](API.md) · [Changes](CHANGELOG.md)
+**0.1.0 release candidate** · Blood 0.0.25 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
 
 ## Try it
+
+The [offline playground](packages/playground/README.md) runs the actual
+reader in WebAssembly. Edit a sample, compare the extracted fields and
+JSON, then take the generated Blood test back to your project.
+Open `lamina-0.1.0-playground.html` if you have the built page.
 
 With Blood 0.0.25 and Clang installed, run `blood run article.main` at the
 source root. Alternatively, the pinned Nix shell provides Blood on Apple
@@ -88,6 +93,16 @@ elements. The [API reference](API.md) describes the exact limits and
 Lamina does limited error recovery. It does not construct a browser DOM,
 render CSS, run scripts, resolve relative paths or sanitize HTML.
 Treat the output as untrusted.
+
+## Performance
+
+For an 8,197-byte synthetic form, a release build on Apple silicon took
+13.65 µs at the median. On x86-64 Linux it took 11.96 µs. A streaming
+libxml2 collector doing the same work took 6.31× and 3.51× as long,
+respectively. These are two machines and one workload. The readers can
+disagree on malformed pages. The development checkout’s `BENCHMARKS.md`
+reports the comparison with both streaming and document readers,
+including disagreements, controls and reproducible commands.
 
 ## Verification
 

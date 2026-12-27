@@ -6,10 +6,12 @@
       let
         pkgs = import nixpkgs { inherit system; };
         linux = pkgs.stdenv.hostPlatform.isLinux;
-        shell = withBench: pkgs.mkShellNoCC {
+        llvm = pkgs.llvmPackages_21;
+        shell = { withBench ? false, withWasm ? false }: pkgs.mkShellNoCC ({
           packages = [ (import ./nix/blood.nix { inherit pkgs; }) pkgs.python3 ]
             ++ pkgs.lib.optionals linux [ pkgs.clang pkgs.lld ]
-            ++ pkgs.lib.optionals (linux && withBench) [ pkgs.libxml2 pkgs.time ];
+            ++ pkgs.lib.optionals (linux && withBench) [ pkgs.libxml2 pkgs.time ]
+            ++ pkgs.lib.optionals withWasm [ pkgs.nodejs_24 ];
           NIX_LDFLAGS = pkgs.lib.optionalString (linux && withBench)
             "-rpath ${pkgs.lib.getLib pkgs.libxml2}/lib";
           BLOOD_CC = if linux then "clang" else "/usr/bin/clang";
@@ -17,10 +19,14 @@
             if linux then ''export NIX_CFLAGS_COMPILE="-I${pkgs.lib.getDev pkgs.libxml2}/include/libxml2 ''${NIX_CFLAGS_COMPILE:-}"''
             else ''export CPATH="$(xcrun --show-sdk-path)/usr/include/libxml2"''
           );
-        };
+        } // pkgs.lib.optionalAttrs withWasm {
+          LAMINA_WASM_CC = "${llvm.clang-unwrapped}/bin/clang";
+          BLOOD_WASM_LD = "${llvm.lld}/bin/wasm-ld";
+        });
       in {
-        default = shell true;
-        library = shell false;
+        default = shell { withBench = true; };
+        library = shell {};
+        playground = shell { withWasm = true; };
       });
   };
 }

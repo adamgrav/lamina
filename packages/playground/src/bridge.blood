@@ -1,0 +1,57 @@
+namespace playground
+
+// The browser uses a JSON projection of the public result. Keeping this
+// representation here leaves the library's API and dependencies untouched.
+@derive(std.Json)
+priv struct Entry {
+    source: str
+    value: str
+}
+
+@derive(std.Json)
+priv struct Fields {
+    matched: bool
+    password: bool
+    code: bool
+    image: str
+    items: Vec<Entry>
+}
+
+priv fn encode(page: lamina.Page) -> str {
+    let entries: Vec<Entry> = []
+    for item in page.items {
+        let label = match item.source {
+            .Text => "Text"
+            .Href => "Href"
+        }
+        entries.push(Entry { source: label, value: item.value.clone() })
+    }
+    std.json.encode(Fields {
+        matched: page.matched, password: page.password, code: page.code,
+        image: page.image.clone(), items: move entries
+    })
+}
+
+// Inputs are UTF-8 bytes from TextEncoder. Return zero for rejected markup,
+// or a negative byte count if the caller needs a larger result buffer.
+@export("read_fields")
+pub fn read_fields(html: [u8], target: [u8], skip: [u8], password: [u8],
+                   code: [u8], image: [u8], last: bool, mut dest: [u8]) -> i32 {
+    if html.len() > 65536 { return 0 }
+    let source = std.text.from_utf8_lossy(html)
+    let options = lamina.Selectors {
+        content_id: std.text.from_utf8_lossy(target)
+        skip_id: std.text.from_utf8_lossy(skip)
+        password_name: std.text.from_utf8_lossy(password)
+        code_name: std.text.from_utf8_lossy(code)
+        preferred_image: std.text.from_utf8_lossy(image)
+        last_preferred: last
+    }
+    let .Some(page) = lamina.select(source, options) else { return 0 }
+    let output = encode(page)
+    if output.len() > dest.len() { return -output.len().to_i32() }
+    for i in 0..output.len() {
+        dest[i] = output.byte(i)
+    }
+    output.len().to_i32()
+}

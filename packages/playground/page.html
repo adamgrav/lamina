@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@JS_HASH@@' 'wasm-unsafe-eval'; style-src 'sha256-@@CSS_HASH@@'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Lamina · HTML playground</title>
+<link rel="icon" href="data:,">
+<style>@@CSS@@</style>
+</head>
+<body>
+<header class="wrap mast">
+  <div class="brand">
+    <svg viewBox="0 0 42 39" width="38" height="36" aria-hidden="true">
+      <path d="M1 29 20 18 41 22 22 38Z" fill="#489e81"/>
+      <path d="M1 20 20 9 41 13 22 29Z" fill="#7dc4a2"/>
+      <path d="M1 11 20 0 41 4 22 20Z" fill="currentColor"/>
+    </svg>
+    Lamina <span class="version">v@@VERSION@@</span>
+  </div>
+  <div class="meta"><span class="live" id="runtime">Starting</span><span class="built">Blood @@BLOOD@@</span></div>
+</header>
+<main class="wrap">
+  <h1>Extract fields from <em>HTML.</em></h1>
+  <p class="lead">Edit the markup or change the selection. Lamina reads the page in your browser using WebAssembly.</p>
+  <nav class="toolbar" aria-label="Examples">
+    <div id="examples" class="choices"></div>
+    <button id="reset" type="button" class="reset">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1.4 6.3"/></svg>
+      Reset example
+    </button>
+  </nav>
+  <section class="work" aria-label="Playground">
+    <div class="pane left">
+      <div class="editor">
+        <div class="bar">
+          <label for="html"><span aria-hidden="true" class="bracket">&lt;/&gt;</span> HTML input</label>
+          <output id="size" for="html"></output>
+        </div>
+        <div class="codebox">
+          <pre id="colors" aria-hidden="true"></pre>
+          <textarea id="html" name="html" aria-label="HTML input" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Type or paste HTML here…" wrap="soft"></textarea>
+        </div>
+      </div>
+      <div class="options">
+        <div class="two">
+          <label>Content ID<input id="content_id" placeholder="Whole page" type="text" spellcheck="false" maxlength="256" autocomplete="off"></label>
+          <label>Skip ID<input id="skip_id" placeholder="None" type="text" spellcheck="false" maxlength="256" autocomplete="off"></label>
+        </div>
+        <details id="more">
+          <summary>More selectors</summary>
+          <div class="two extra">
+            <label>Password name<input id="password_name" type="text" maxlength="256" placeholder="Any password type" autocomplete="off" spellcheck="false"></label>
+            <label>Code name<input id="code_name" type="text" maxlength="256" placeholder="None" autocomplete="off" spellcheck="false"></label>
+            <label>Image path contains<input id="preferred_image" type="text" maxlength="256" placeholder="First image" autocomplete="off" spellcheck="false"></label>
+            <label class="check"><input id="last_preferred" type="checkbox" autocomplete="off">Last matching image</label>
+          </div>
+        </details>
+      </div>
+    </div>
+    <div class="pane output">
+      <div class="bar">
+        <h2>Result</h2>
+        <div id="views" class="views" role="group" aria-label="Result view">
+          <button type="button" aria-pressed="true" data-view="fields">Fields</button>
+          <button type="button" aria-pressed="false" data-view="json">JSON</button>
+          <button type="button" aria-pressed="false" data-view="blood">Blood</button>
+        </div>
+      </div>
+      <div class="feedback" id="feedback" role="status" aria-live="polite">
+        <span id="status">Loading the reader…</span><span id="count"></span>
+      </div>
+      <div id="fields">
+        <div class="rows" tabindex="0" role="region" aria-label="Extracted items">
+          <ol id="items"></ol>
+          <div id="empty"></div>
+        </div>
+        <dl id="flags">
+          <div><dt>Password</dt><dd id="password"></dd></div>
+          <div><dt>Code</dt><dd id="code"></dd></div>
+          <div class="full"><dt>Image</dt><dd id="image"></dd></div>
+        </dl>
+      </div>
+      <pre class="inspector" id="json" aria-label="JSON result" tabindex="0" hidden></pre>
+      <pre class="inspector" id="blood" aria-label="Blood example" tabindex="0" hidden></pre>
+    </div>
+  </section>
+  <div class="tip">
+    <svg aria-hidden="true" viewBox="0 0 22 22" fill="none" width="19" height="19" stroke="currentColor" stroke-linecap="round" stroke-width="1.65"><circle cx="11" cy="11" r="8.5"/><path d="M11 10v5M11 7h.02"/></svg>
+    <span id="hint"></span>
+  </div>
+  <noscript>Enable JavaScript and WebAssembly to run Lamina locally.</noscript>
+  <section class="about" aria-label="About the reader">
+    <details>
+      <summary>What does Lamina read?</summary>
+      <p>The reader returns text and anchor destinations in source order. It drops blank text, trims each run and decodes complete character references. The first visible element with the content ID sets the scope. A skipped ID takes priority. IDs and input names ignore ASCII letter case.</p>
+      <p>Without a matching ID, Lamina returns fields from the whole visible page. Check <code>page.matched</code> before trusting that a specific section was selected. A password input sets a flag regardless of its name. Image matching prefers the first or last matching source and falls back to the first nonempty one.</p>
+      <p>This playground limits input to 64 KiB. The library accepts up to 4 MiB and 128 open elements. Both skip nav, script, style and noscript. Lamina does limited recovery from malformed HTML. It never sanitizes or renders HTML, and it leaves URLs unresolved.</p>
+    </details>
+    <details id="licenses">
+      <summary>Licenses and data sources</summary>
+      <pre>@@NOTICES@@</pre>
+    </details>
+  </section>
+</main>
+<footer class="wrap"><span>Countermatter</span><span>Runs offline · No external requests</span></footer>
+<script type="module">@@JS@@</script>
+</body>
+</html>

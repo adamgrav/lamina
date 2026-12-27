@@ -23,6 +23,17 @@ FILES = """
     packages/article/package.blood
     packages/article/src/main.blood
     packages/article/src/main_tests.blood
+    packages/playground/README.md
+    packages/playground/package.blood
+    packages/playground/src/bridge.blood
+    packages/playground/build.py
+    packages/playground/page.html
+    packages/playground/style.css
+    packages/playground/main.mjs
+    packages/playground/reader.mjs
+    packages/playground/samples.mjs
+    packages/playground/snippet.mjs
+    packages/playground/test.mjs
     packages/lamina/LICENSE
     packages/lamina/NOTICE.md
     packages/lamina/licenses/PYTHON.txt
@@ -45,7 +56,7 @@ def sources():
         files[name] = path.read_bytes()
     if files["LICENSE"] != files["packages/lamina/LICENSE"]:
         raise SystemExit("The workspace and package MIT licenses differ.")
-    for package in ("article", "lamina"):
+    for package in ("article", "lamina", "playground"):
         for path in (ROOT / "packages" / package / "src").rglob("*.blood"):
             if path.relative_to(ROOT).as_posix() not in files:
                 raise SystemExit(f"Unlisted source {path.name}. Review FILES in release.py.")

@@ -70,6 +70,13 @@ example against the cached package. It leaves the original checkout and
 its tags alone. This checks package resolution and offline use. It does
 not exercise a remote Git host.
 
+## Check the examples
+
+The [playground guide](packages/playground/README.md) covers the optional
+WebAssembly build. Keep browser-specific code in that package. Its
+adapter must keep using the normal library and build without host imports.
+Run both the build and its `--check` mode after changing the page.
+
 ## Build and verify a local candidate
 
 Update the manifest in `packages/lamina`, the change log and the version
