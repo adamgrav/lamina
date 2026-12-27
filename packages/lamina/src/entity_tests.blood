@@ -62,6 +62,17 @@ test "HTML named references include two scalars, aliases and the longest name" {
     assert decode("&CounterClockwiseContourIntegralx;") == "&CounterClockwiseContourIntegralx;"
 }
 
+test "exact names survive a shared bucket and overlapping prefixes" {
+    // All seven entries in the largest bucket, including both ends.
+    assert decode("&boxDR;&boxUR;&boxVR;&boxdR;&boxuR;&boxvR;&drbkarow;") == "╔╚╠╒╘╞⤐"
+    // alpza and alpha agree at every position used to select the bucket.
+    assert decode("&not;&notin;&notit;&alpha;&alpza;&a;") == "¬∉&notit;α&alpza;&a;"
+}
+
+test "short names preserve combining marks and variation selectors" {
+    assert decode("&nGt;&nLt;&caps;") == decode("&#8811;&#8402;&#8810;&#8402;&#8745;&#65024;")
+}
+
 test "classic names, case sensitivity and long unknowns" {
     assert decode("&eacute; &pound; &copy; &rarr; &Omega; &thetasym;") == "é £ © → Ω ϑ"
     assert decode("&Alpha; &alpha; &ALPHA; &amp;euro;") == "Α α &ALPHA; &euro;"

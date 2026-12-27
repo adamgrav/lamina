@@ -68,7 +68,7 @@ jobs:
           python3 -B -m unittest packages/bench/test_benchmark.py
           mkdir -p .work
           blood build bench.main --release -o .work/bench
-          python3 -B benchmark.py .work/bench --variants 256 --rounds 0
+          python3 -B benchmark.py .work/bench --variants 256 --rounds 0 --name-probes
 
       - name: Install in an empty consumer and reproduce the archive
         run: |

@@ -64,7 +64,9 @@ fn named_scalars(name: str) -> (u32, u32) {
     if n <= 4 {
         match name {"""
     for key in ("amp", "lt", "gt", "quot", "apos", "nbsp"):
-        yield f'            "{key}" => return ({ord(data[key])}, 0),'
+        value = data[key]
+        tail = ord(value[1]) if len(value) == 2 else 0
+        yield f'            "{key}" => return ({ord(value[0])}, {tail}),'
     yield """            _ => {}
         }
     }

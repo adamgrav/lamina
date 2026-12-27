@@ -1,6 +1,7 @@
 """Run from the checkout with python3 -B -m unittest packages/bench/test_benchmark.py."""
 import contextlib
 import io
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -8,11 +9,22 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from benchmark import fixtures, measure, mixed_form, samples_for, summarize
+from benchmark import fixtures, measure, mixed_form, name_probes, samples_for, summarize
 from malformed import cases
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_name_probes_have_equal_counts_and_disjoint_spellings(self):
+        probes = {label: re.findall(r"&([a-zA-Z0-9]+);", page) for label, page in name_probes()}
+        short, table = probes["names-short"], probes["names-table"]
+        self.assertEqual(len(short), 2940)
+        self.assertEqual(len(table), len(short))
+        self.assertEqual(set(short), {"amp", "lt", "gt", "quot", "apos", "nbsp"})
+        self.assertEqual(len(set(table)), 245)
+        self.assertTrue(set(short).isdisjoint(table))
+        self.assertIn("eacute", table)
+        self.assertIn("Alpha", table)
+
     def test_ratios_use_times_from_the_same_round(self):
         rows = "1000 3000 5000\n4000 9000 14000\n10000 8000 2000\n" * 2
         # The ratios of medians would be 2 and 1.25 for these samples.

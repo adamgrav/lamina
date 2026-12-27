@@ -36,6 +36,22 @@ def fixtures():
             yield f"{kind}-{size}", PRE + body + END
 
 
+# libxml2 releases disagree about the HTML 4 angle brackets.
+SHARED_NAMES = (set(name2codepoint) | {"apos"}) - {"lang", "rang"}
+SHORT_NAMES = {"amp", "lt", "gt", "quot", "apos", "nbsp"}
+
+
+def name_probes():
+    """Equal reference counts for the six shortcuts and the remaining shared names."""
+    for label, names in (("short", SHORT_NAMES), ("table", SHARED_NAMES - SHORT_NAMES)):
+        keys = sorted(names)
+        # 1,470 references in both text and attributes. Each spelling occurs
+        # equally often within its group. The byte counts differ.
+        values = [f"&{key};" for key in keys] * (1470 // len(keys))
+        body = "".join(f'<a href="x{s}z">x{s}z</a>' for s in values)
+        yield "names-" + label, PRE + body + END
+
+
 def mixed_form():
     """Synthetic workshop signup page with a selected form and unrelated markup."""
     sessions = [
@@ -289,7 +305,7 @@ def verify_references(binary):
     # Require the shared set to agree and report the two version-sensitive
     # mappings separately. Keep every timed workload subject to exact parity.
     brackets = {"lang", "rang"}
-    keys = sorted((set(name2codepoint) | {"apos"}) - brackets)
+    keys = sorted(SHARED_NAMES)
     shared = [f"<p>{x} &{x};.</p>" for x in keys]
     measure(binary, [("entities", PRE + "".join(shared) + END)], 0)
     changed = [(x, PRE + f"<p>{x} &{x};.</p>" + END) for x in sorted(brackets)]
@@ -305,6 +321,8 @@ if __name__ == "__main__":
     parser.add_argument("--audit", "--malformed", action="store_true",
                         help="report agreement and rejection across malformed input families")
     parser.add_argument("--variants", default=256, type=int)
+    parser.add_argument("--name-probes", action="store_true",
+                        help="also measure common shortcuts and the other 245 shared names")
     parser.add_argument("--memory", action="store_true", help="compare peak RSS for the four largest examples")
     parser.add_argument("--literal", type=int, default=0,
                         help="report differences with an unescaped less-than sign")
@@ -347,6 +365,9 @@ if __name__ == "__main__":
     measure(args.binary, [("mixed-form", mixed_form())], args.rounds, records=records)
     if not args.rounds:
         print("Mixed form matched.")
+    if args.name_probes:
+        measure(args.binary, name_probes(), args.rounds, records=records)
+        print("Both named reference probes matched.")
     if args.memory:
         peak_memory(args.binary)
     if args.records:
