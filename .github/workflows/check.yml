@@ -69,6 +69,9 @@ jobs:
           mkdir -p .work
           blood build bench.main --release -o .work/bench
           python3 -B benchmark.py .work/bench --variants 256 --rounds 0 --name-probes
+          blood build bench.fragments.main --release -o .work/fragments
+          .work/fragments 250000 97
+          .work/fragments 750000 232477
 
       - name: Install in an empty consumer and reproduce the archive
         run: |

@@ -63,7 +63,8 @@ excludes this comparison and its libxml2 code.
 
 The Linux workflow runs on pushes to main and pull requests. It checks the
 pinned compiler archive against its SHA-256, runs the reader and consumer
-tests, and compares extracted fields on shared fixtures without timing them.
+tests, compares extracted fields on shared fixtures and checks one million
+synthetic fragments. Timing measurements run separately.
 It also tests a temporary Git installation and rebuilds the source archive
 and playground twice. Run the same checks on Apple silicon before a release.
 Use the pinned Nix shells below for cross-platform artifact comparisons.

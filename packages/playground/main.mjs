@@ -83,8 +83,46 @@ function drawRows() {
   get("image").scrollTop = 0
 }
 
+let copyRevision = 0
+let copyTimer
+
+function resetCopy() {
+  copyRevision++
+  clearTimeout(copyTimer)
+  const available = view !== "fields" && !explanation
+  get("copy").hidden = !available
+  get("count").hidden = available
+  get("copy-label").textContent = view === "blood" ? "Copy test" : "Copy JSON"
+}
+
+async function copyResult() {
+  if (hidden("copy")) return
+  const revision = ++copyRevision
+  const output = get(view)
+  clearTimeout(copyTimer)
+  try {
+    await navigator.clipboard.writeText(output.textContent)
+    if (revision !== copyRevision) return
+    get("copy-label").textContent = "Copied"
+    copyTimer = setTimeout(resetCopy, 1800)
+  } catch {
+    // file:// pages can lack clipboard permission. Select just the displayed
+    // output so the browser's own Copy command works without a permission.
+    if (revision !== copyRevision) return
+    const range = document.createRange()
+    range.selectNodeContents(output)
+    const selection = window.getSelection()
+    output.focus({ preventScroll: true })
+    selection.removeAllRanges()
+    selection.addRange(range)
+    get("copy-label").textContent = "Selected"
+    get("hint").textContent = "Use your browser’s Copy command on the selection. Remove private details before sharing."
+  }
+}
+
 function show(next) {
   view = next
+  resetCopy()
   get("hint").textContent = view === "blood"
     ? "This test includes the original HTML. Remove private details before sharing it."
     : samples[current].hint
@@ -162,6 +200,7 @@ function start() {
   html.addEventListener("scroll", syncScroll)
   html.addEventListener("input", refresh)
   for (const key of [...keys, "last_preferred"]) get(key).addEventListener("input", refresh)
+  get("copy").addEventListener("click", copyResult)
   get("reset").addEventListener("click", () => useSample(current, true))
   window.addEventListener("resize", syncScroll)
   useSample(0, true)

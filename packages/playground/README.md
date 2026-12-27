@@ -39,7 +39,10 @@ you can paste below the namespace declaration of a consumer test file.
 The test checks the match, flags, image, item count and each item's type
 and value. For more than nine items it checks the first eight and last
 item individually. It includes the full input, including any form values.
-Remove sensitive data before sharing a test.
+Use **Copy JSON** or **Copy test** to copy just the visible output. If
+your browser blocks clipboard access, the button selects the output for
+you to copy manually. Lamina never reads the clipboard. The generated
+test includes the original input. Remove sensitive data before sharing it.
 Examples retain edits in memory until you reset that example or reload.
 The page never inserts your input as HTML, never fetches a destination and
 has no telemetry. Treat the results and any generated test as sensitive

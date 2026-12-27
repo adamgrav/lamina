@@ -67,6 +67,7 @@ if (process.argv[3]) {
     { name: "Empty match", html: "<p id=notes><p>After", fields: notes },
     { name: "Metacharacters", html: "a \\ b \r\n\t \" $price $1 ${string} \u0000 \u0007 ☾", fields: {} },
     { name: "Quotes", html: "<b id='a$'>a$z</b>", fields: { content_id: "a$" } },
+    { name: "Separators", html: "<b>\u0085\u2028\u2029</b><a href='x\u2028y'>z</a>", fields: {} },
     { name: "Last image", html: samples[2].html, fields: { ...samples[2].fields, last_preferred: true } }
   ]
   const tests = checks.map(s => asTest(s.html, s.fields, select(s.html, s.fields), s.name))

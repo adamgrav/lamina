@@ -54,6 +54,11 @@ def sources():
         if not path.is_file() or path.resolve() != path:
             raise SystemExit(f"Expected a regular release file at {name}")
         files[name] = path.read_bytes()
+    # Detect accidental removal from the file list as well as missing
+    # files on disk. A successful build alone cannot check attribution.
+    for name in ("LICENSE", "NOTICE.md", "licenses/PYTHON.txt", "licenses/WHATWG.txt"):
+        if not files.get("packages/lamina/" + name, b"").strip():
+            raise SystemExit(f"Missing package attribution: {name}")
     if files["LICENSE"] != files["packages/lamina/LICENSE"]:
         raise SystemExit("The workspace and package MIT licenses differ.")
     for package in ("article", "lamina", "playground"):

@@ -29,7 +29,7 @@ rejection so the assertion fails.
 
 The [offline playground](packages/playground/README.md) runs the actual
 reader in WebAssembly. Edit a sample, compare the extracted fields and
-JSON, then take the generated Blood test back to your project.
+JSON, then use **Copy test** to take the generated Blood test back to your project.
 Open `lamina-0.1.0-playground.html` if you have the built page.
 
 With Blood 0.0.25 and Clang installed, run `blood run article.main` at the

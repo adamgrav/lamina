@@ -27,7 +27,8 @@ The earlier 0.0.1 manifest identified a local prototype.
 - Check a tagged install with an empty package cache and a frozen offline
   rebuild. Verify the licenses and installed bytes as well as the example.
 - Add a [local playground](packages/playground/README.md) built from the
-  same reader, with fields, JSON and a generated Blood test for each input.
+  same reader. Inspect the fields, copy JSON or take a generated Blood
+  test back to a project.
 - Index all 2,125 complete named references in a compact table. Check
   the full spelling within a bucket of at most seven names. Keep the 93
   two-scalar results intact. Compare common names directly.
