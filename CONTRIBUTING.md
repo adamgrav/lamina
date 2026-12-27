@@ -15,8 +15,11 @@ into fixtures or logs.
 
 - `lex.blood` locates token boundaries and consumes raw text.
   `attrs.blood` shares value scanning with the lexer.
-- `reader.blood` manages nesting, visibility and selection.
-  `model.blood` defines the public types.
+- `reader.blood` classifies opening tags and manages nesting, visibility
+  and selection. Its stack holds spans into the original input. Compare
+  names with ASCII case folding, including when closing custom elements.
+  `model.blood` defines the spans and public types. Only the collected
+  fields need to outlive the input.
 - `entity.blood` decodes references. Generate `names.blood` with
   `python3 -B entities.py` and review the diff. Preserve the
   [data notice](packages/lamina/NOTICE.md) and accompanying text.

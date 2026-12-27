@@ -12,20 +12,11 @@ priv fn name_delim(c: u8) -> bool {
     ascii_space(c) || c == '/' || c == '>'
 }
 
-// Detect uppercase while locating the end of the name. Lowercase tags
-// can use the owned slice directly.
-priv fn tag_name(html: str, start: u64) -> (str, u64) from {} {
-    let i = start
-    let upper = false
-    while i < html.len() {
-        let c = html.byte(i)
-        if name_delim(c) { break }
-        if c >= 'A' && c <= 'Z' { upper = true }
-        i += 1
-    }
-    let raw = html[start..i].clone()
-    if upper { return (std.text.ascii_lower_str(raw), i) }
-    (raw, i)
+// Both callers have already checked the first byte is an ASCII letter.
+priv fn tag_end(html: str, start: u64) -> u64 {
+    let i = start + 1
+    while i < html.len() && !name_delim(html.byte(i)) { i += 1 }
+    i
 }
 
 // Use the same value boundaries as attribute extraction. Quotes in
@@ -106,7 +97,7 @@ fn lex(html: str, at: u64) -> Token from {} {
         if i >= n || !ascii_alpha(html.byte(i)) {
             return Token { kind: .Junk, next: at + 1 }
         }
-        let (name, name_hi) = tag_name(html, i)
+        let name_hi = tag_end(html, i)
         let (end, _) = scan_tag_end(html, name_hi, false)
         if end >= n {
             return Token { kind: .Junk, next: n }
@@ -114,11 +105,11 @@ fn lex(html: str, at: u64) -> Token from {} {
         return Token {
             kind: .Close
             next: end + 1
-            name: move name
+            name: Span { start: i, end: name_hi }
         }
     }
     if ascii_alpha(second) {
-        let (name, name_hi) = tag_name(html, at + 1)
+        let name_hi = tag_end(html, at + 1)
         let (end, self_close) = scan_tag_end(html, name_hi, false)
         if end >= n {
             return Token { kind: .Junk, next: n }
@@ -127,9 +118,8 @@ fn lex(html: str, at: u64) -> Token from {} {
         return Token {
             kind: .Open
             next: end + 1
-            name: move name
-            lo: name_hi
-            hi: attrs_hi
+            name: Span { start: at + 1, end: name_hi }
+            attrs: Span { start: name_hi, end: attrs_hi }
             self_close: self_close
         }
     }

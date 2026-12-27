@@ -16,8 +16,10 @@ identified a local prototype.
   trailing slash that belongs to an unquoted URL.
 - Avoid redundant string copies when trimming text and links. Skip id
   and input-name lookups when the corresponding selectors are empty.
-  Detect uppercase while scanning a tag name and skip the initial run of
-  raw text with the standard library’s byte search.
+  Keep tag names as byte ranges into the input, classify each opening tag
+  once and stop checking input attributes once both flags are set in the
+  current scope. Skip the initial run of raw text with the standard
+  library’s byte search.
 - Exercise truncated UTF-8 snippets, selection precedence, void elements,
   depth and byte limits, and recipes for links, forms and excerpts.
 - Include the character reference data notice and generator, a pinned

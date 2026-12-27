@@ -22,9 +22,13 @@ test "generated malformed fragments always make progress" {
             assert item.next > at && item.next <= snippet.len()
             let piece = snippet[at..item.next]
             assert piece.len() == item.next - at
+            if item.kind == .Open || item.kind == .Close {
+                assert at < item.name.start && item.name.start < item.name.end && item.name.end < item.next
+                assert !item.name.text(snippet).is_empty()
+            }
             if item.kind == .Open {
-                assert at < item.lo && item.lo <= item.hi && item.hi < item.next
-                let _ = attribute(snippet[item.lo..item.hi], "id")
+                assert item.name.end == item.attrs.start && item.attrs.start <= item.attrs.end && item.attrs.end < item.next
+                let _ = attribute(item.attrs.text(snippet), "id")
             }
             at = item.next
         }

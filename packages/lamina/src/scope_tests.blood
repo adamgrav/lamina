@@ -127,3 +127,42 @@ test "nested exclusions keep exact fields across selector combinations" {
         }
     }
 }
+
+test "HTML void names stay void with mixed case at the depth limit" {
+    let full = "<div>".repeat(128)
+    let target = lamina.Selectors { content_id: "x" }
+    for name in ["ArEa", "bAsE", "BR", "Col", "emBed", "Hr", "iMG", "INPut",
+                 "Link", "mEtA", "Param", "soURce", "TRacK", "wBr"] {
+        let html = "${full}<${name} id=x>outside"
+        let page = lamina.select(html, target) ?? lamina.Page {}
+        assert page.matched && page.items.is_empty()
+    }
+    assert lamina.read("${full}<brr>").is_none()
+    assert lamina.read("${full}<images>").is_none()
+}
+
+test "case-insensitive tags handle distinct text and hidden scopes" {
+    let html = "<NaV>skip</nAV><NOScript>skip</noSCRIPT><SCript>skip</SCRIPT><Style>skip</sTYLE><Title>A&amp;B</TITLE><TEXTarea><b>C</b></TextArea><A href=/ok>open</a>"
+    let page = lamina.read(html) ?? lamina.Page {}
+    assert page.items.len() == 4
+    assert page.items[0].value == "A&B"
+    assert page.items[1].value == "<b>C</b>"
+    assert page.items[2].source == .Href && page.items[2].value == "/ok"
+    assert page.items[3].source == .Text && page.items[3].value == "open"
+}
+
+test "custom element spans fold only ASCII and close through intervening elements" {
+    let html = "<X-ä id=p>A</x-Ä>B<sub>C</x-ä>D"
+    let page = lamina.select(html, lamina.Selectors { content_id: "p" }) ?? lamina.Page {}
+    assert page.matched && page.items.len() == 3
+    assert page.items[0].value == "A" && page.items[1].value == "B" && page.items[2].value == "C"
+}
+
+test "a selected input resets both previously satisfied flags" {
+    let prefix = "<INPUT type=password name=code><input name=other><img src=hero>"
+    let options = lamina.Selectors { content_id: "f", code_name: "code", preferred_image: "hero" }
+    let code = lamina.select("${prefix}<InPuT id=f name=code><input type=password>", options) ?? lamina.Page {}
+    assert code.matched && !code.password && code.code && code.image.is_empty()
+    let password = lamina.select("${prefix}<InPuT id=f type=pAssword>", options) ?? lamina.Page {}
+    assert password.matched && password.password && !password.code
+}

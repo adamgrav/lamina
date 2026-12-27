@@ -25,12 +25,23 @@ pub struct Page {
 @derive(Copy, Eq)
 enum Kind { Text, Open, Close, Junk }
 
+// Tokens and the stack hold byte offsets. Only collected fields outlive the input.
+@derive(Copy)
+struct Span {
+    start: u64 = 0
+    end: u64 = 0
+}
+
+fn Span.text(span: Span, html: str) -> view str from { html } {
+    html[span.start..span.end]
+}
+
+@derive(Copy)
 struct Token {
     kind: Kind
     next: u64
-    name: str = ""
-    lo: u64 = 0
-    hi: u64 = 0
+    name: Span = Span {}
+    attrs: Span = Span {}
     self_close: bool = false
 }
 

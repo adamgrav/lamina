@@ -1,9 +1,43 @@
 namespace lamina
 
-fn is_void(name: str) -> bool {
-    name == "area" || name == "base" || name == "br" || name == "col" || name == "embed"
-        || name == "hr" || name == "img" || name == "input" || name == "link" || name == "meta"
-        || name == "param" || name == "source" || name == "track" || name == "wbr"
+// Only a few HTML elements affect the reader. Group them by name length
+// so ordinary tags need at most a handful of comparisons.
+@derive(Copy, Eq)
+priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void }
+
+priv fn same_tag(name: str, expected: str) -> bool {
+    std.text.eq_ignore_ascii_case(name, expected)
+}
+
+priv fn Element.is_void(kind: Element) -> bool {
+    kind == .Void || kind == .Input || kind == .Image
+}
+
+priv fn element(name: str) -> Element {
+    match name.len() {
+        1 => if same_tag(name, "a") { .Link } else { .Normal }
+        2 => if same_tag(name, "br") || same_tag(name, "hr") { .Void } else { .Normal }
+        3 => if same_tag(name, "img") { .Image }
+            else if same_tag(name, "nav") { .Ignored }
+            else if same_tag(name, "col") || same_tag(name, "wbr") { .Void }
+            else { .Normal }
+        4 => if same_tag(name, "meta") || same_tag(name, "link") ||
+                same_tag(name, "base") || same_tag(name, "area") { .Void }
+            else { .Normal }
+        5 => if same_tag(name, "input") { .Input }
+            else if same_tag(name, "style") { .Raw }
+            else if same_tag(name, "title") { .Text }
+            else if same_tag(name, "embed") || same_tag(name, "track") ||
+                same_tag(name, "param") { .Void }
+            else { .Normal }
+        6 => if same_tag(name, "script") { .Raw }
+            else if same_tag(name, "source") { .Void }
+            else { .Normal }
+        8 => if same_tag(name, "textarea") { .Text }
+            else if same_tag(name, "noscript") { .Ignored }
+            else { .Normal }
+        _ => .Normal
+    }
 }
 
 priv fn text_value(raw: str) -> str from {} {
@@ -31,7 +65,7 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
     if n == 0 || n > 4194304 {
         return .None
     }
-    let stack: Vec<str> = []
+    let stack: Vec<Span> = []
     let page = Page {}
     let preferred = false
     let needle = std.text.ascii_lower_str(fields.preferred_image)
@@ -52,16 +86,20 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                 if hide == 0 { page.append_text(html[start..tok.next]) }
             }
             .Open => {
-                if tok.name == "script" || tok.name == "style" {
+                let name = tok.name.text(html)
+                let kind = element(name)
+                if kind == .Raw {
                     // A trailing slash on a non-void HTML element does
                     // not close it. Keep raw text out of the item stream.
                     if stack.len() >= 128 { return .None }
-                    let (_, next) = raw_span(html, tok.next, tok.name)
+                    let (_, next) = raw_span(html, tok.next, name)
                     pos = next
                 } else {
-                    let attrs = html[tok.lo..tok.hi]
-                    let id = if hide == 0 && match_id { attribute(attrs, "id") } else { "" }
-                    let is_ignored = tok.name == "nav" || tok.name == "noscript" ||
+                    let attrs = tok.attrs.text(html)
+                    let id = if hide == 0 && kind != .Ignored && match_id && !attrs.is_empty() {
+                        attribute(attrs, "id")
+                    } else { "" }
+                    let is_ignored = kind == .Ignored ||
                         (!id.is_empty() && std.text.eq_ignore_ascii_case(id, fields.skip_id))
                     let visible = hide == 0 && !is_ignored
                     let select = visible && target == 0 && !id.is_empty() && std.text.eq_ignore_ascii_case(id, fields.content_id)
@@ -69,14 +107,13 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                         page = Page { matched: true }
                         preferred = false
                     }
-                    if visible {
-                        if tok.name == "a" {
+                    if visible && !attrs.is_empty() {
+                        if kind == .Link {
                             let href = attribute(attrs, "href").trim()
                             if !href.is_empty() {
                                 page.items.push(Item { source: .Href, value: move href })
                             }
-                        }
-                        if tok.name == "input" {
+                        } else if kind == .Input && (!page.password || !page.code) {
                             let nm = if match_name { attribute(attrs, "name") } else { "" }
                             if (!nm.is_empty() && std.text.eq_ignore_ascii_case(nm, fields.password_name)) ||
                                 std.text.eq_ignore_ascii_case(attribute(attrs, "type"), "password") {
@@ -85,25 +122,24 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                             if !nm.is_empty() && std.text.eq_ignore_ascii_case(nm, fields.code_name) {
                                 page.code = true
                             }
-                        }
-                        if tok.name == "img" && (!preferred || fields.last_preferred) {
+                        } else if kind == .Image && (!preferred || fields.last_preferred) {
                             let src = attribute(attrs, "src")
                             preferred = !needle.is_empty() && std.text.ascii_lower_str(src).contains(needle)
                             if page.image.is_empty() || preferred { page.image = move src }
                         }
                     }
-                    if !is_void(tok.name) {
+                    if !kind.is_void() {
                         if stack.len() >= 128 {
                             return .None
                         }
-                        if tok.name == "title" || tok.name == "textarea" {
-                            let (end, next) = raw_span(html, pos, tok.name)
+                        if kind == .Text {
+                            let (end, next) = raw_span(html, pos, name)
                             if visible { page.append_text(html[pos..end]) }
                             if select { return .Some(page) }
                             pos = next
                             continue
                         }
-                        stack.push(move tok.name)
+                        stack.push(tok.name)
                         if select {
                             target = stack.len()
                         }
@@ -116,11 +152,12 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                 }
             }
             .Close => {
+                let name = tok.name.text(html)
                 let found = loop (i: u64 = stack.len()) {
                     if i == 0 {
                         break 0
                     }
-                    if stack[i - 1] == tok.name {
+                    if same_tag(stack[i - 1].text(html), name) {
                         break i
                     }
                     continue(i - 1)

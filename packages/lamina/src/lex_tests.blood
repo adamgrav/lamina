@@ -4,7 +4,7 @@ test "lex text runs" {
     let a = lex("ab<cd", 0)
     assert a.kind is .Text
     assert a.next == 2
-    assert a.name.is_empty()
+    assert a.name.text("ab<cd").is_empty()
     let b = lex("ab<cd", 3)
     assert b.kind is .Text
     assert b.next == 5
@@ -13,15 +13,15 @@ test "lex text runs" {
     assert c.next == 5
 }
 
-test "lex open attributes span and lower-case name" {
+test "lex open attributes span and original spelling" {
     let html = "<DIV ID=x Class='a>b'>"
     let t = lex(html, 0)
     assert t.kind is .Open
-    assert t.name == "div"
+    assert t.name.text(html) == "DIV"
     assert t.next == html.len()
-    assert t.lo == 4
-    assert t.hi == 21
-    assert html[t.lo..t.hi] == " ID=x Class='a>b'"
+    assert t.attrs.start == 4
+    assert t.attrs.end == 21
+    assert t.attrs.text(html) == " ID=x Class='a>b'"
     assert !t.self_close
 }
 
@@ -29,52 +29,52 @@ test "lex quoted angle brackets" {
     let html = "<a title=\"1>2\" href='x>y'>"
     let t = lex(html, 0)
     assert t.kind is .Open
-    assert t.name == "a"
+    assert t.name.text(html) == "a"
     assert t.next == html.len()
-    assert t.lo == 2
-    assert t.hi == html.len() - 1
-    assert html[t.lo..t.hi] == " title=\"1>2\" href='x>y'"
+    assert t.attrs.start == 2
+    assert t.attrs.end == html.len() - 1
+    assert t.attrs.text(html) == " title=\"1>2\" href='x>y'"
     assert !t.self_close
 }
 
 test "lex self closing and unquoted slash" {
     let br = lex("<br/>", 0)
     assert br.kind is .Open
-    assert br.name == "br"
+    assert br.name.text("<br/>") == "br"
     assert br.next == 5
-    assert br.lo == 3
-    assert br.hi == 3
+    assert br.attrs.start == 3
+    assert br.attrs.end == 3
     assert br.self_close
     let img = "<img src=x />"
     let it = lex(img, 0)
     assert it.kind is .Open
-    assert it.name == "img"
+    assert it.name.text(img) == "img"
     assert it.next == img.len()
-    assert it.lo == 4
-    assert it.hi == 11
-    assert img[it.lo..it.hi] == " src=x "
+    assert it.attrs.start == 4
+    assert it.attrs.end == 11
+    assert it.attrs.text(img) == " src=x "
     assert it.self_close
     let a = "<a href=/a/b>"
     let at = lex(a, 0)
     assert at.kind is .Open
     assert !at.self_close
-    assert at.hi == 12
-    assert a[at.lo..at.hi] == " href=/a/b"
+    assert at.attrs.end == 12
+    assert at.attrs.text(a) == " href=/a/b"
 }
 
 test "lex close tag" {
     let html = "</DIV >"
     let t = lex(html, 0)
     assert t.kind is .Close
-    assert t.name == "div"
+    assert t.name.text(html) == "DIV"
     assert t.next == 7
     let spaced = lex("</ span>", 0)
     assert spaced.kind is .Close
-    assert spaced.name == "span"
+    assert spaced.name.text("</ span>") == "span"
     assert spaced.next == 8
     let attrs = lex("</p class=x>", 0)
     assert attrs.kind is .Close
-    assert attrs.name == "p"
+    assert attrs.name.text("</p class=x>") == "p"
     assert attrs.next == 12
 }
 
@@ -110,7 +110,7 @@ test "lex invalid and truncated tags" {
     assert text.next == 6
     let open = lex(html, 6)
     assert open.kind is .Open
-    assert open.name == "b"
+    assert open.name.text(html) == "b"
     assert open.next == 9
     let lone = lex("<", 0)
     assert lone.kind is .Text
@@ -138,7 +138,7 @@ test "lex non-ascii text advances at utf8 boundaries" {
     assert t.next == "héllo".len()
     let tag = lex(s, t.next)
     assert tag.kind is .Open
-    assert tag.name == "b"
+    assert tag.name.text(s) == "b"
     assert tag.next == s.len()
 }
 
