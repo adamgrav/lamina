@@ -30,7 +30,7 @@ test "visible content subtree follows a hidden candidate" {
 test "selected void image and input fields" {
     let image = lamina.select(
         "<p>before</p><img src=outside><img id=pick src=chosen.png><img src=after>",
-        lamina.Selectors { content_id: "pick" }
+        lamina.Selectors { content_id: "pick", preferred_image: "outside" }
     ) ?? lamina.Page {}
     assert image.image == "chosen.png" && image.items.len() == 0
     let input = lamina.select(
@@ -90,4 +90,40 @@ test "attribute matching folds ASCII only and the first matching attribute wins"
     }) ?? lamina.Page {}
     assert !page.password && page.code && page.image.is_empty()
     assert page.items.len() == 2 && page.items[0].value == "one"
+}
+
+// Vary each selector independently. The same excluded fields before,
+// inside and after the chosen element must never affect its result.
+test "nested exclusions keep exact fields across selector combinations" {
+    let extra = "<a href=/leak>extra</a><input type=password><input name=pin><img src=/icon-before>"
+    for root in ["main", "Section", "SectionContainerWithLongName"] {
+        let close = std.text.ascii_lower_str(root)
+        for tag in ["Nav", "NoScript", "aside"] {
+            let id = if tag == "aside" { " id=SKIP" } else { "" }
+            let hidden = "<$tag$id><div id=target>$extra</div></$tag>"
+            for mask in 0..16 {
+                let password = (mask & 1) != 0
+                let code = (mask & 2) != 0
+                let prefer = (mask & 4) != 0
+                let typed = (mask & 8) != 0
+                let options = lamina.Selectors {
+                    content_id: "TARGET", skip_id: "skip",
+                    password_name: if password { "Key" } else { "" },
+                    code_name: if code { "pin" } else { "" },
+                    preferred_image: if prefer { "ICON" } else { "" }
+                }
+                let kind = if typed { "password" } else { "text" }
+                let fields = "<input type=$kind NAME=key><input name=PIN><img src=/logo><img src=/icon>"
+                let link = "<A Href='/go?x=$mask&amp;y=2'>go</A>"
+                let html = "$extra$hidden<$root Id=target>Hi$hidden$link$fields</$close>$extra"
+                let page = lamina.select(html, options) ?? lamina.Page {}
+                assert page.items.len() == 3
+                assert page.items[0].source == .Text && page.items[0].value == "Hi"
+                assert page.items[1].source == .Href && page.items[1].value == "/go?x=$mask&y=2"
+                assert page.items[2].source == .Text && page.items[2].value == "go"
+                assert page.password == (typed || password) && page.code == code
+                assert page.image == (if prefer { "/icon" } else { "/logo" })
+            }
+        }
+    }
 }
