@@ -23,10 +23,12 @@ the CPython terms.
 
 The repository’s `entities.py` selects the 2,125 semicolon-terminated
 entries from `html.entities.html5`. It drops the final semicolon from
-each key, groups names by their first two bytes and emits Blood comparisons.
-The values are Unicode scalar numbers. There are 2,032 single-scalar results
-and 93 pairs. The parser checks the terminator before lookup. CPython code
-does not run when Lamina reads a page.
+each key and groups the spellings by length and four byte positions into
+2,048 buckets. An exact match on the name and its length determines
+the result. Six common names have direct comparisons. Both paths use
+the same input data. The values are Unicode scalar numbers. There are
+2,032 single-scalar results and 93 pairs. The parser checks the terminator
+before lookup. CPython code does not run when Lamina reads a page.
 
 The table header fingerprints the selected data before stripping
 semicolons. To reproduce that SHA-256, serialize the mapping with
