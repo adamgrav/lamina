@@ -1,0 +1,77 @@
+namespace lamina.tests
+
+test "mixed raw and hidden scopes spend the common depth budget until selection ends" {
+    let pick = lamina.Selectors { content_id: "take", skip_id: "skip" }
+    let full = "<div>".repeat(125)
+    full.push("<div id=skip><div><div>")
+    let end = "</div></div></div><p id=take>ok</p>"
+    let page = lamina.select("$full<img src=x>$end", pick) ?? lamina.Page {}
+    assert page.items.len() == 1 && page.items[0].value == "ok"
+    for extra in ["<div>", "<nav>", "<div id=skip>", "<script>", "<style>", "<title>", "<textarea>"] {
+        assert lamina.select("$full$extra$end", pick).is_none()
+    }
+    let room = "<div>".repeat(127)
+    for name in ["title", "textarea"] {
+        let html = "$room<$name id=take>ok</$name>$full<div>"
+        let result = lamina.select(html, pick) ?? lamina.Page {}
+        assert result.items.len() == 1 && result.items[0].value == "ok"
+    }
+}
+
+test "selection is independent of balanced markup outside the visible scope" {
+    let opts = lamina.Selectors {
+        content_id: "target", skip_id: "skip", password_name: "secret", code_name: "pin", preferred_image: "captcha"
+    }
+    let body = "<main id=target><a href='/?x=1&amp;y=2'>go &#169;</a><img src='/img'><img src='/CAPTCHA/a&amp;b'><input name=secret></main>"
+    for tag in ["div", "p", "section", "b", "aside", "span", "article", "i"] {
+        for n in 1..5 {
+            let noise = "<$tag>".repeat(n)
+            noise.push("<main id=target><a href='/bad'>noise</a><img src='/captcha/x'><input name=pin></main>")
+            noise.push("</$tag>".repeat(n))
+            for html in ["<nav>$noise</nav>$body", "<div id=skip>$noise</div>$body", "$body$noise"] {
+                let page = lamina.select(html, opts) ?? lamina.Page {}
+                assert page.password && !page.code && page.image == "/CAPTCHA/a&b"
+                assert page.items.len() == 2
+                assert page.items[0].source == .Href && page.items[0].value == "/?x=1&y=2"
+                assert page.items[1].source == .Text && page.items[1].value == "go ©"
+            }
+        }
+    }
+}
+
+test "quoted attributes keep their boundaries under 1152 case and spacing combinations" {
+    for tag in ["a", "A"] {
+        for name in ["href", "HREF", "HrEf"] {
+            for left in ["", " ", "\t", "\n"] {
+                for right in ["", " ", "\n"] {
+                    for q in ["'", "\""] {
+                        for value in ["x > y", "café=日本>💡"] {
+                            for tail in ["", " ", "\n", "\t"] {
+                                let html = "<$tag $name$left=$right$q$value$q$tail>ok</$tag>"
+                                let page = lamina.read(html) ?? lamina.Page {}
+                                assert page.items.len() == 2 && page.items[0].source == .Href
+                                assert page.items[0].value == value && page.items[1].value == "ok"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "embedded zero and multibyte names do not truncate selector or value matches" {
+    let html = "<p id='É'>before</p><p id='É\0n'><a HREFÉ=/no href='β\0&amp;y'>A\0B</a></p>"
+    let page = lamina.select(html, lamina.Selectors { content_id: "É\0N" }) ?? lamina.Page {}
+    assert page.items.len() == 2 && page.items[0].source == .Href
+    assert page.items[0].value == "β\0&y" && page.items[1].value == "A\0B"
+    assert lamina.decode("\0&amp;\0&#65;\0") == "\0&\0A\0"
+}
+
+test "an earlier raw or hidden id cannot leave fields on a selected title" {
+    let html = "<input type=password><input name=pin><img src=/before><script id=x>hidden</script>"
+    html.push("<title id=x>raw <b id=x>inside</b> &amp; tail</title><div id=x>later</div>")
+    let page = lamina.select(html, lamina.Selectors { content_id: "x", code_name: "pin" }) ?? lamina.Page {}
+    assert page.items.len() == 1 && page.items[0].value == "raw <b id=x>inside</b> & tail"
+    assert !page.code && !page.password && page.image.is_empty()
+}
