@@ -210,3 +210,30 @@ streaming implementations were within 0.05 MiB of one another.
 | Linux | links-11500 | 4.99 | 19.59 | 7.96 |
 | Linux | forms-11500 | 4.99 | 33.21 | 8.21 |
 | Linux | ignored-11500 | 5.99 | 48.71 | 9.71 |
+
+## Measuring the change since the prototype
+
+The first prototype report gave a median DOM ratio of 7.38× on Mac and
+4.15× on Linux. A separate experiment rebuilt both the 0.0.1 prototype
+and the 0.1.0 package with the **original** comparison executable from
+`e3cb1e6`, its unmodified libxml2 walker and its 24 structured inputs.
+Only the library package differed between the two builds. Both agreed with
+the walker on every original field before timing. The original harness
+predates the match flag and the three-reader test above covers that field.
+
+In this rerun each extraction took **12.4% less time on Mac** and **6.9%
+less on Linux** at the median across inputs. The control walker changed
+by −0.6% and −0.4%, respectively. All 24 inputs had lower paired median
+times for Lamina on each machine. Some individual changes are small enough
+to be noise. The median DOM ratios with the old harness went from 8.43×
+to 9.82× on Mac and from 4.12× to 4.55× on Linux. Workload, software and
+host load matter. Comparing those ratios directly with the single signup
+page at the top would mix different inputs and readers.
+
+Each of eight blocks shuffled the inputs and ran both binaries consecutively
+per input, with each binary going first in four of the eight blocks. Each binary
+took twelve rounds alternating which reader went first. For the time change,
+divide the new median cost by the old one within each pair, take the median
+of eight such ratios per input, then the median across inputs. For historical
+DOM ratios use the ratio of the two readers’ medians across the eight
+processes per input and take the median across inputs.
