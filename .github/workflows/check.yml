@@ -54,9 +54,15 @@ jobs:
           blood test packages/lamina --ubsan
 
       - name: Compare fields with the reference readers
-        env:
-          CPATH: /usr/include/libxml2
         run: |
+          # Blood can clear CPATH when lowering C sources. Only this
+          # differential reader needs the system libxml2 headers.
+          cat > "$RUNNER_TEMP/bench-cc" <<'EOF'
+          #!/bin/sh
+          exec clang-18 -I/usr/include/libxml2 "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/bench-cc"
+          export BLOOD_CC="$RUNNER_TEMP/bench-cc"
           blood lint packages/bench
           blood test packages/bench
           python3 -B -m unittest packages/bench/test_benchmark.py
