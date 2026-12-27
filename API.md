@@ -1,0 +1,108 @@
+# Lamina 0.1.0 API
+
+All three functions take a Blood `str`. The caller supplies valid UTF-8.
+The result owns its strings and has no lifetime dependency on the input.
+
+## Calls
+
+| Signature | Behavior |
+| --- | --- |
+| `lamina.read(html: str) -> Option<Page>` | Equivalent to `lamina.select(html, lamina.Selectors {})` |
+| `lamina.select(html: str, fields: Selectors) -> Option<Page>` | Return the selected page or `.None` on a document limit |
+| `lamina.decode(raw: str) -> str` | Decode character references without parsing markup or trimming whitespace |
+
+The compiler can display these definitions with
+`blood show --docs lamina.read lamina.select lamina.decode lamina.Page lamina.Item lamina.Source lamina.Selectors`.
+
+## Page fields
+
+| Field | Type and default | When it changes |
+| --- | --- | --- |
+| `items` | `Vec<lamina.Item>`, empty | Each nonblank text run or nonblank anchor destination appends one item |
+| `password` | `bool`, false | A retained input has `type=password` or matches `password_name` |
+| `code` | `bool`, false | A retained input matches `code_name` |
+| `image` | `str`, empty | First nonempty `img src`, replaced by the first preferred source if present |
+
+Each `Item` has a `source` of type `lamina.Source` and a string `value`.
+`.Text` comes from text and `.Href` from an opening `a` tag. Lamina decodes
+the value, applies Blood’s ASCII whitespace trim and drops empty results.
+It preserves interior spacing, duplicate links and relative paths. For
+`A <a href='/b'>new <b>book</b></a>!`, the items in order are
+`.Text "A"`, `.Href "/b"`, `.Text "new"`, `.Text "book"` and `.Text "!"`.
+No separators are inserted. Adjacent runs can lose whitespace at the edges.
+
+The reader decodes attributes before matching. The first occurrence of
+an attribute wins even when empty. Image sources, ids and input names keep
+their whitespace. An input may set both flags. Lamina never returns input
+values through these flags.
+
+## Selectors
+
+Every field of `lamina.Selectors` is a string defaulting to `""`, which
+disables just that match. Comparisons fold ASCII letters only. For example,
+`ÉtÉ` matches `ÉTÉ` but `été` does not. Names of tags and attributes follow
+the same folding rule.
+
+| Setting | Match |
+| --- | --- |
+| `content_id` | Exact element id. Select the first visible match and include its own fields |
+| `skip_id` | Exact element id. Exclude the element and its descendants, even when it also matches `content_id` |
+| `password_name` | Exact input name in addition to the password type check |
+| `code_name` | Exact input name |
+| `preferred_image` | Substring anywhere in a decoded `img src` |
+
+“Visible” here means outside skipped subtrees, `nav`, `noscript`, `script` and
+`style`. CSS, the `hidden` attribute and rendered visibility play no role.
+A visible match discards all previously collected fields, including image
+preference and input flags. Selection ends at the matching close, a close
+that pops its ancestor, or end of input. A selected void element contributes
+only its own fields. If no visible element matches, Lamina returns all
+retained fields from the page. A successful result carries no separate
+indicator that the requested id was found.
+
+## Character references
+
+Lamina accepts the 2,125 complete, case-sensitive names in its
+[generated table](packages/lamina/NOTICE.md). A name can produce one or two
+Unicode scalars. Decimal `&#65;` and hexadecimal `&#x41;` or `&#X41;` produce
+`A`. Numeric zero, surrogate values and numbers above U+10FFFF become U+FFFD.
+Numeric references in U+0080–U+009F use the HTML legacy replacements,
+including the five unchanged gaps.
+
+Decoding happens once. For example, `&amp;lt;` becomes `&lt;`. Unknown
+names, malformed references and missing semicolons stay literal. This also
+applies inside retained text and attribute values. Decoded angle brackets
+never re-enter the tokenizer. The standalone `decode` call accepts the
+empty string and has no document size or nesting limit.
+
+## Bounds and recovery
+
+- The document must contain 1 through 4,194,304 UTF-8 bytes. Total size
+  is checked up front, even if a selected subtree ends early.
+- Up to 128 open non-void elements are allowed at once. This includes
+  skipped subtrees, raw blocks, `title` and `textarea`. Nodes after a
+  completed selection are never scanned. The reader can buffer earlier
+  fields until it finds a match. Memory also depends on the number and
+  size of returned strings.
+- Whitespace-only input and comments can yield `.Some` with an empty
+  page. Malformed markup can produce partial results without diagnostics.
+  No implicit end tags are inserted. A close pops through the nearest
+  matching open tag. An unmatched close leaves the stack alone.
+- `area base br col embed hr img input link meta param source track wbr`
+  are void. A slash on another opening tag does not close it. A slash
+  in an unquoted attribute, including the last slash in `src=/path/>`,
+  stays part of the value. Only a quote at the start of an attribute
+  value protects `>`.
+- `script` and `style` consume raw content up to their matching close.
+  `title` and `textarea` each preserve nested markup as a single text run.
+  A missing raw or text close consumes the remaining input. Script escape
+  states, foreign content and other browser tokenizer modes are outside
+  this reader’s scope.
+- Comments close at `-->` or `--!>`. The abrupt endings `<!-->` and
+  `<!--->` also resume the reader. A missing terminator consumes the rest.
+  Literal comparisons such as `2 < 5` stay in one text run.
+
+For a concrete example of each boundary, see the
+[selection](packages/lamina/src/scope_tests.blood),
+[malformed input](packages/lamina/src/malformed_tests.blood) and
+[UTF-8 prefix](packages/lamina/src/fuzz_tests.blood) tests.

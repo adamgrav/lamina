@@ -1,0 +1,24 @@
+# Lamina changes
+
+## 0.1.0 — private release candidate
+
+This is the first standalone source candidate. The earlier 0.0.1 manifest
+identified a local prototype.
+
+- Keep the existing `read`, `select` and `decode` calls and field types.
+  The library declares zero host capabilities. The example uses its own
+  output capability.
+- Resume after abrupt or `--!>` comment endings. Keep apostrophes and
+  quotes in unquoted attributes from hiding following markup. Preserve a
+  trailing slash that belongs to an unquoted URL.
+- Avoid redundant string copies when trimming text and links. Skip id
+  and input-name lookups when the corresponding selectors are empty.
+  Detect uppercase while scanning a tag name and skip the initial run of
+  raw text with the standard library’s byte search.
+- Exercise truncated UTF-8 snippets, selection precedence, void elements,
+  depth and byte limits, and recipes for links, forms and excerpts.
+- Include the character reference data notice and generator, a pinned
+  library shell, a sample consumer and a reproducible source archive check.
+
+See the [API reference](API.md) before relying on recovery from malformed
+input. This candidate has no public distribution or project license.

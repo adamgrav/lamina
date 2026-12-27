@@ -1,0 +1,87 @@
+# Contributing to Lamina
+
+This is a private Blood library. Keep the public interface small and the
+library free of host access, FFI and dependencies outside the standard
+library. Put executable examples in their own packages. Keep local work
+and generated measurements under `.work/`.
+
+## Change the reader
+
+Start with the [API contract](API.md) and a small synthetic example. Add
+a focused regression to [the tests](packages/lamina/src) for the returned
+fields and order. Include missing, duplicate and truncated values when they
+affect the change. Never put real websites, credentials or private captures
+into fixtures or logs.
+
+- `lex.blood` locates token boundaries and consumes raw text.
+  `attrs.blood` shares value scanning with the lexer.
+- `reader.blood` manages nesting, visibility and selection.
+  `model.blood` defines the public types.
+- `entity.blood` decodes references. Generate `names.blood` with
+  `python3 -B entities.py` and review the diff. Preserve the
+  [data notice](packages/lamina/NOTICE.md) and accompanying text.
+- The [article reader](packages/article) depends on the public package,
+  as an application would. Update its tests and the README example for
+  any public API change.
+
+## Run the checks
+
+Use `nix develop .#library` for the pinned compiler, standard library and
+Python. On macOS, Clang comes from the system developer tools. The Linux
+shell targets x86-64. NixOS needs `nix-ld` for the unmodified Blood binary.
+Run `blood guide` and consult the skill shipped with Blood 0.0.23.
+
+```sh
+nix develop .#library
+export BLOOD_NO_VERDICT_CACHE=1 BLOOD_OFFLINE=1
+python3 -B entities.py --check
+blood test packages/lamina
+blood test packages/lamina --asan
+blood test packages/lamina --ubsan
+blood test packages/lamina --release
+blood test packages/article
+blood check
+blood lint packages/lamina
+blood lint packages/article
+blood run article.main
+```
+
+The development checkout also contains `BENCHMARKS.md`, `benchmark.py`,
+`malformed.py` and `packages/bench`. In the default `nix develop` shell,
+run `blood lint packages/bench` and follow the comparison procedure in
+`BENCHMARKS.md`. Check all fields before timing. Review differences against
+each reader’s intended behavior. Keep host versions, input sets,
+timing conditions and exclusions with the results. The source archive
+excludes this comparison and its libxml2 code.
+
+## Build and verify a local candidate
+
+Update the manifest in `packages/lamina`, the change log and the version
+in the docs together. Review `FILES` in [release.py](release.py) for
+source additions. Check the working tree before assembling a candidate.
+The script reads the files on disk, including edits to listed paths.
+
+```sh
+nix develop .#library -c python3 -B release.py
+nix develop .#library -c python3 -B release.py --check
+(cd target && shasum -a 256 -c lamina-0.1.0.tar.gz.sha256)
+```
+
+On Linux, `sha256sum -c` also accepts the checksum file. The two artifacts
+are `target/lamina-0.1.0.tar.gz` and `target/lamina-0.1.0.tar.gz.sha256`.
+Use the locked shell for byte-for-byte reproduction. The script sorts the
+file list and fixes tar ownership, mode, timestamps, gzip filename and
+compression level. It excludes local build products, the compiler store
+and Git metadata.
+
+Both commands run the generator check and library tests from an unpacked
+archive. A fresh workspace then receives just the library and consumer,
+under different member paths, with no inherited package lock or compiler
+store. Blood runs offline. The script tests the README snippet, builds and
+runs the optimized consumer, compares its output and inspects direct links
+with `otool` or `readelf`. The build writes the artifacts only after these
+checks pass. The `--check` form compares both existing files byte for byte
+with a new in-memory build and leaves them untouched.
+
+The local archive is for private evaluation. A project license, upstream
+data review and approval to publish are still open decisions.
