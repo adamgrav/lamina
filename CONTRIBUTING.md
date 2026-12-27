@@ -59,6 +59,17 @@ each reader’s intended behavior. Keep host versions, input sets,
 timing conditions and exclusions with the results. The source archive
 excludes this comparison and its libxml2 code.
 
+## Check installation
+
+Run `nix develop .#library -c python3 -B check_install.py` with Git installed.
+The test snapshots the same files as the source archive, tags a temporary
+repository and installs from its local Git URL with `--path packages/lamina`.
+Only the file protocol is enabled in the test. It checks the package files
+and notices, takes the source offline and runs the README test and release
+example against the cached package. It leaves the original checkout and
+its tags alone. This checks package resolution and offline use. It does
+not exercise a remote Git host.
+
 ## Build and verify a local candidate
 
 Update the manifest in `packages/lamina`, the change log and the version

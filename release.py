@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 FILES = """
     LICENSE README.md API.md CHANGELOG.md CONTRIBUTING.md
     workspace.blood package.lock flake.nix flake.lock nix/blood.nix
-    entities.py release.py
+    entities.py check_install.py release.py
     packages/article/package.blood
     packages/article/src/main.blood
     packages/article/src/main_tests.blood
@@ -75,7 +75,7 @@ def smoke(temp, prefix, payload):
     tree = temp / prefix
     env = dict(os.environ, BLOOD_OFFLINE="1", BLOOD_NO_VERDICT_CACHE="1", BLOOD_DAEMON="0")
     env.pop("BLOOD_DB", None)
-    env.pop("BLOOD_PKG_CACHE", None)
+    env.update(BLOOD_PKG_CACHE=str(temp / "pkgs"), BLOOD_CACHE_DIR=str(temp / "compiler"))
 
     def run(cwd, *args, capture=False):
         result = subprocess.run(args, cwd=cwd, env=env, check=True,
@@ -89,6 +89,8 @@ def smoke(temp, prefix, payload):
 
     # Use different member paths and no existing store, lockfile or bench.
     consumer = temp / "consumer"
+    env.update(BLOOD_CACHE_DIR=str(temp / "consumer-compiler"),
+               BLOOD_PKG_CACHE=str(temp / "consumer-packages"))
     shutil.copytree(tree / "packages/lamina", consumer / "deps/lamina")
     shutil.copytree(tree / "packages/article", consumer / "app")
     # The consumer must use the toolchain shipped in the candidate.
@@ -140,15 +142,15 @@ def main():
             if not path.is_file() or path.read_bytes() != data:
                 raise SystemExit(f"Missing or stale {path.name}. Rebuild with python3 -B release.py.")
 
-    work = ROOT / ".work"
-    work.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=work, prefix="release-") as directory:
-        temp = Path(directory)
-        smoke(temp, prefix, payload)
-        if not args.check:
-            archive.parent.mkdir(exist_ok=True)
+    # Blood forbids a cache inside a checkout. Exercise the unpacked tree
+    # outside the repository, then stage output on its destination volume.
+    with tempfile.TemporaryDirectory(prefix="lamina-release-") as directory:
+        smoke(Path(directory).resolve(), prefix, payload)
+    if not args.check:
+        archive.parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=archive.parent, prefix=".stage-") as directory:
             for path, data in outputs:
-                staged = temp / path.name
+                staged = Path(directory) / path.name
                 staged.write_bytes(data)
                 staged.replace(path)
     print(checksum.decode("ascii"), end="")

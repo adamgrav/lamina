@@ -1,12 +1,29 @@
 # Lamina
 
-Lamina reads text, links, input flags and an image source from a UTF-8 HTML
-string. It walks the markup once, keeps fields in source order and returns
-owned strings. The library uses only the Blood standard library and requests
-no host capabilities.
+Extract text, links and form fields from HTML in pure Blood. Choose an
+element by id, skip a subtree and get the remaining fields in source order.
+The reader uses only the standard library, needs no host capabilities and
+returns owned strings. It never opens a URL.
 
-**0.1.0 is a release candidate** for Blood 0.0.25. Read the
-[change log](CHANGELOG.md) for the transition from the prototype.
+```blood
+test "read only the article" {
+    let source = "<p id=article>Read <a href='/a?x=1&amp;y=2'>more</a><p>Outside"
+    let fields = lamina.Selectors { content_id: "article" }
+    let page = lamina.select(source, fields) ?? lamina.Page {}
+    assert page.matched && page.items.len() == 3
+    assert page.items[0].value == "Read"
+    assert page.items[1].source == .Href && page.items[1].value == "/a?x=1&y=2"
+    assert page.items[2].value == "more"
+}
+```
+
+The second paragraph ends the selection even with the missing `</p>`.
+**Check `page.matched` when you require a specific element.** A missing id
+returns the visible fields of the whole page. An empty or oversized document,
+or excessive nesting, returns `.None`. The test uses an empty page on
+rejection so the assertion fails.
+
+**0.1.0 release candidate** · Blood 0.0.25 · [API](API.md) · [Changes](CHANGELOG.md)
 
 ## Try it
 
@@ -28,7 +45,20 @@ href /a?x=1&y=2
 text more
 ```
 
-## Use it in another Blood workspace
+## Install with Git
+
+When a Git repository has a `v0.1.0` tag, replace `OWNER` with its GitHub
+owner and run this inside your Blood project.
+
+```sh
+blood pkg add github:OWNER/lamina@v0.1.0 --path packages/lamina
+```
+
+The [package](packages/lamina/package.blood) lives in a workspace alongside
+its example. Keep the path in the command. The project’s `package.lock`
+records the selected revision and content hash.
+
+## Use a local copy
 
 1. Copy the full [packages/lamina](packages/lamina) directory into a workspace
    with `toolchain: "0.0.25"` and `packages/*` in its members. Keep its
@@ -36,59 +66,37 @@ text more
    [data notice](packages/lamina/NOTICE.md) and the `licenses/` directory.
 2. Add `Dep { name: "lamina", caps: [] }` to your package’s `deps` list.
    See the [example manifest](packages/article/package.blood).
-3. Use the `lamina` namespace in your package. This test runs as part of
-   release verification.
-
-```blood
-test "read an article with a link" {
-    let source = "<nav>Home</nav><main id=article>Read <a href='/a?x=1&amp;y=2'>more</a></main>"
-    let page = lamina.select(source, lamina.Selectors { content_id: "article" }) ?? lamina.Page {}
-    assert page.matched && page.items.len() == 3
-    assert page.items[0].source == .Text && page.items[0].value == "Read"
-    assert page.items[1].source == .Href && page.items[1].value == "/a?x=1&y=2"
-    assert page.items[2].source == .Text && page.items[2].value == "more"
-}
-```
-
-The example uses a default value so a missing page fails its first assertion.
-In an application, check for `.None` if you need to distinguish a rejected
-document from a page with no fields. The library itself needs neither Nix,
-Python nor libxml2.
+3. Use the `lamina` namespace in your package. See the example above.
 
 ## Choose a reader
 
 | Entry point | Result |
 | --- | --- |
 | `lamina.read(html)` | Fields from the whole page, excluding `nav`, `noscript`, `script` and `style` |
-| `lamina.select(html, fields)` | Fields filtered by subtree, skipped id, input names and image preference |
-| `lamina.decode(text)` | One pass over semicolon-terminated named and numeric character references |
+| `lamina.select(html, fields)` | Fields from a chosen subtree, with options for another id to skip, input names and image preference |
+| `lamina.decode(text)` | A single pass over semicolon-terminated named and numeric character references |
 
-**A missing content id falls back to the whole visible page.** Check
-`page.matched` before using fields that must come from a specific element. The document
-readers return `.None` for empty input, more than 4 MiB of UTF-8 or more
-than 128 simultaneously open elements while scanning. The
-[API reference](API.md) explains selection, field order, malformed input
-and the limits. [Tested recipes](packages/lamina/src/recipes_tests.blood)
-show how to collect links, read a form or join text for search. Each text run
-is trimmed separately, so a space between runs may add whitespace before
-punctuation. Original spacing cannot be recovered.
+Use Lamina for known markup when you want a list of links, a search excerpt
+or the presence of a form field. The reader reports input flags without
+returning input values. [Tested recipes](packages/lamina/src/recipes_tests.blood)
+show each use. Text runs are trimmed separately, so you cannot reconstruct
+the original spacing.
 
-When an author leaves off `</p>` or `</li>`, the reader can still stop at
-the [next sibling](API.md#omitted-paragraph-and-list-item-ends). Selecting
-`post` in `<p id=post>read this<p>other links` yields only `read this`.
+Document readers accept up to 4 MiB of UTF-8 and 128 simultaneous open
+elements. The [API reference](API.md) describes the exact limits and
+[handling of omitted tags](API.md#omitted-paragraph-and-list-item-ends).
+Lamina does limited error recovery. It does not construct a browser DOM,
+render CSS, run scripts, resolve relative paths or sanitize HTML.
+Treat the output as untrusted.
 
-Use Lamina for known markup when these fields are enough. It does limited
-error recovery and cannot reproduce browser layout, tree construction or
-script behavior. Treat every value as untrusted. Lamina never fetches a
-URL, resolves a relative path or sanitizes HTML.
-
-## Verify the candidate
+## Verification
 
 ```sh
 nix develop .#library
 BLOOD_NO_VERDICT_CACHE=1 blood test packages/lamina
 blood test packages/article
 python3 -B entities.py --check
+python3 -B check_install.py
 python3 -B release.py
 ```
 
