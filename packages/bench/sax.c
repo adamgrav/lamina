@@ -9,7 +9,7 @@
 #include <string.h>
 
 typedef struct {
-    char *value;
+    size_t value;
     int href;
 } Item;
 
@@ -26,9 +26,12 @@ typedef struct {
     int preferred;
     int done;
     int failed;
-    char *text;
-    size_t text_len;
-    size_t text_cap;
+    // Each item stores an offset into one owned array. The uncommitted
+    // tail joins split character callbacks, including partial references.
+    char *data;
+    size_t used;
+    size_t node;
+    size_t bytes;
 } Result;
 
 static int is_space(unsigned char c) {
@@ -78,7 +81,8 @@ static const char *attribute(const xmlChar **atts, const char *name) {
 }
 
 static void clear_page(Result *r) {
-    for (uint64_t i = 0; i < r->count; i++) free(r->items[i].value);
+    r->used = 0;
+    r->node = 0;
     r->count = 0;
     free(r->image);
     r->image = NULL;
@@ -87,7 +91,7 @@ static void clear_page(Result *r) {
     r->preferred = 0;
 }
 
-static void add_item(Result *r, int href, const char *s, size_t n) {
+static void add_item(Result *r, int href, size_t offset) {
     if (r->failed) return;
     if (r->count == r->capacity) {
         uint64_t cap = r->capacity ? r->capacity * 2 : 16;
@@ -96,36 +100,42 @@ static void add_item(Result *r, int href, const char *s, size_t n) {
         r->items = items;
         r->capacity = cap;
     }
-    char *value = duplicate(s, n);
-    if (!value) { r->failed = 1; return; }
-    r->items[r->count].value = value;
+    r->items[r->count].value = offset;
     r->items[r->count].href = href;
     r->count++;
 }
 
-static void append_text(Result *r, const xmlChar *ch, int len) {
-    if (r->failed || len <= 0) return;
-    size_t need = r->text_len + (size_t)len;
-    if (need > r->text_cap) {
-        size_t cap = r->text_cap ? r->text_cap : 256;
-        while (cap < need) cap *= 2;
-        char *text = realloc(r->text, cap + 1);
-        if (!text) { r->failed = 1; return; }
-        r->text = text;
-        r->text_cap = cap;
+static void append(Result *r, const char *s, size_t n) {
+    if (!n || r->failed) return;
+    if (n >= SIZE_MAX - r->used) { r->failed = 1; return; }
+    size_t need = r->used + n + 1;
+    if (need > r->bytes) {
+        size_t bytes = r->bytes ? r->bytes : 256;
+        while (bytes < need) {
+            if (bytes > SIZE_MAX / 2) { bytes = need; break; }
+            bytes *= 2;
+        }
+        char *data = realloc(r->data, bytes);
+        if (!data) { r->failed = 1; return; }
+        r->data = data;
+        r->bytes = bytes;
     }
-    memcpy(r->text + r->text_len, ch, (size_t)len);
-    r->text_len = need;
-    r->text[need] = 0;
+    memcpy(r->data + r->used, s, n);
+    r->used += n;
 }
 
-static void flush_text(Result *r) {
-    if (!r->text_len) return;
-    size_t start = 0, end = r->text_len;
-    while (start < end && is_space((unsigned char)r->text[start])) start++;
-    while (end > start && is_space((unsigned char)r->text[end - 1])) end--;
-    if (end > start) add_item(r, 0, r->text + start, end - start);
-    r->text_len = 0;
+static void flush(Result *r, int href) {
+    if (r->failed || r->used == r->node) return;
+    size_t start = r->node;
+    while (start < r->used && is_space((unsigned char)r->data[start])) start++;
+    while (r->used > start && is_space((unsigned char)r->data[r->used - 1])) r->used--;
+    if (r->used > start) {
+        r->data[r->used++] = '\0';
+        add_item(r, href, start);
+        r->node = r->used;
+    } else {
+        r->used = r->node;
+    }
 }
 
 static int enter_node(Result *r, int depth) {
@@ -138,7 +148,7 @@ static int enter_node(Result *r, int depth) {
 static void on_start(void *ctx, const xmlChar *name, const xmlChar **atts) {
     Result *r = ctx;
     if (r->done) return;
-    flush_text(r);
+    flush(r, 0);
     int depth = r->depth;
     int visible = enter_node(r, depth);
     if (!r->done && visible) {
@@ -168,10 +178,8 @@ static void on_start(void *ctx, const xmlChar *name, const xmlChar **atts) {
                 }
             } else if (strcmp(tag, "a") == 0) {
                 const char *href = attribute(atts, "href");
-                size_t start = 0, n = strlen(href);
-                while (start < n && is_space((unsigned char)href[start])) start++;
-                while (n > start && is_space((unsigned char)href[n - 1])) n--;
-                if (n > start) add_item(r, 1, href + start, n - start);
+                append(r, href, strlen(href));
+                flush(r, 1);
             }
         }
     }
@@ -182,7 +190,7 @@ static void on_end(void *ctx, const xmlChar *name) {
     (void)name;
     Result *r = ctx;
     if (r->done) return;
-    flush_text(r);
+    flush(r, 0);
     if (r->depth > 0) r->depth--;
     enter_node(r, r->depth);
 }
@@ -190,13 +198,13 @@ static void on_end(void *ctx, const xmlChar *name) {
 static void on_chars(void *ctx, const xmlChar *ch, int len) {
     Result *r = ctx;
     if (!enter_node(r, r->depth)) return;
-    append_text(r, ch, len);
+    if (len > 0) append(r, (const char *)ch, (size_t)len);
 }
 
 static void on_markup(void *ctx) {
     Result *r = ctx;
     if (r->done) return;
-    flush_text(r);
+    flush(r, 0);
     enter_node(r, r->depth);
 }
 
@@ -219,7 +227,7 @@ static void on_cdata(void *ctx, const xmlChar *value, int len) {
 
 static void on_document(void *ctx) {
     Result *r = ctx;
-    if (!r->done) flush_text(r);
+    if (!r->done) flush(r, 0);
 }
 
 static xmlParserInputPtr reject_entity(void *ctx, const xmlChar *public_id, const xmlChar *system_id) {
@@ -233,7 +241,7 @@ static void free_result(Result *r) {
     if (!r) return;
     clear_page(r);
     free(r->items);
-    free(r->text);
+    free(r->data);
     free(r);
 }
 
@@ -303,7 +311,7 @@ int lamina_href(void *handle, uint64_t i) {
 const char *lamina_value(void *handle, uint64_t i) {
     Result *r = handle;
     if (!r || i >= r->count) return "";
-    return r->items[i].value;
+    return r->data + r->items[i].value;
 }
 
 uint64_t lamina_image_length(void *handle) {

@@ -12,6 +12,17 @@ test "a selected subtree resets image length and reports whether selection succe
     }
 }
 
+test "streamed values survive output growth, split callbacks, trimming and scope resets" {
+    provide { XML } {
+        let row = " <p>text &amp; tést</p> <a href='  /path/?a=1&amp;b=2 '> link </a> "
+        let full = row.repeat(1800)
+        let old = row.repeat(12)
+        let spaces = " ".repeat(120)
+        assert verify("<body>$old<div id=content>$spaces$full$spaces</div>$old</body>").is_empty()
+        assert verify("<div id=content><p>$spaces</p><a href='$spaces'></a></div>").is_empty()
+    }
+}
+
 test "a six round timing block includes every backend permutation exactly once" {
     let seen = Vec.filled<bool>(27, false)
     for round in 0..6 {
