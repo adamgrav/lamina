@@ -32,7 +32,8 @@ text more
 ## Use it in another Blood workspace
 
 1. Copy the full [packages/lamina](packages/lamina) directory into a workspace
-   whose members include `packages/*`. Keep its [data notice](packages/lamina/NOTICE.md)
+   with `toolchain: "0.0.23"` and `packages/*` in its members. Keep its
+   [data notice](packages/lamina/NOTICE.md)
    and the accompanying license text.
 2. Add `Dep { name: "lamina", caps: [] }` to your package’s `deps` list.
    See the [example manifest](packages/article/package.blood).
@@ -68,7 +69,9 @@ readers return `.None` for empty input, more than 4 MiB of UTF-8 or more
 than 128 simultaneously open elements while scanning. The
 [API reference](API.md) explains selection, field order, malformed input
 and the limits. [Tested recipes](packages/lamina/src/recipes_tests.blood)
-show how to collect links, read a form or assemble an excerpt.
+show how to collect links, read a form or join text for search. Each text run
+is trimmed separately, so a space between runs may add whitespace before
+punctuation. Original spacing cannot be recovered.
 
 Use Lamina for known markup when these fields are enough. It does limited
 error recovery and cannot reproduce browser layout, tree construction or

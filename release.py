@@ -87,7 +87,7 @@ def smoke(temp, prefix, payload):
     consumer = temp / "consumer"
     shutil.copytree(tree / "packages/lamina", consumer / "deps/lamina")
     shutil.copytree(tree / "packages/article", consumer / "app")
-    (consumer / "workspace.blood").write_text('Workspace { members: ["app", "deps/*"] }\n')
+    (consumer / "workspace.blood").write_text('Workspace { members: ["app", "deps/*"], toolchain: "0.0.23" }\n')
     readme = (tree / "README.md").read_text(encoding="utf-8")
     samples = re.findall(r"^```blood\n(.+?)^```$", readme, re.M | re.S)
     if not samples:

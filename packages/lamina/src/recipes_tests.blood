@@ -24,9 +24,10 @@ test "form selection prefers matching image and named code field" {
     assert page.code
 }
 
-test "reconstruct text excerpt without link destinations" {
-    let html = "<section id=excerpt>Read <a href='/guide'>the guide</a> before <b>starting</b></section>"
+test "join text runs for search without link destinations" {
+    let html = "<section id=excerpt>Read <a href='/guide'>the guide</a> before <b>starting</b>!</section>"
     let page = lamina.select(html, lamina.Selectors { content_id: "excerpt" }) ?? lamina.Page {}
+    // Joining runs normalizes spacing and can put a space before punctuation.
     let excerpt = ""
     for item in page.items {
         if item.source == .Text {
@@ -34,5 +35,5 @@ test "reconstruct text excerpt without link destinations" {
             excerpt.push(item.value)
         }
     }
-    assert excerpt == "Read the guide before starting"
+    assert excerpt == "Read the guide before starting !"
 }
