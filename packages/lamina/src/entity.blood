@@ -86,6 +86,8 @@ priv fn entity_at(raw: str, amp: u64) -> Option<Entity> {
 }
 
 /// Decode complete named and numeric HTML references exactly once.
+/// Names are case-sensitive. Unknown names and missing semicolons stay
+/// literal. This standalone decoder has no document size or depth limit.
 pub fn decode(raw: str) -> str from {} {
     if !raw.contains("&") { return raw.clone() }
     let n = raw.len()

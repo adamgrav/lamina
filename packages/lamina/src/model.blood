@@ -1,14 +1,18 @@
 namespace lamina
 
+/// Distinguish a text fragment from the destination of an anchor.
 @derive(Copy, Eq)
 pub enum Source { Text, Href }
 
+/// A nonempty, decoded, ASCII-trimmed string owned by the page.
 pub struct Item {
     pub source: Source
     pub value: str
 }
 
 /// Items follow document order. An anchor's href precedes its label.
+/// Flags report the presence of matching inputs, never their values.
+/// Image holds a decoded src or the empty string. URLs stay unresolved.
 pub struct Page {
     pub password: bool = false
     pub code: bool = false
@@ -28,8 +32,10 @@ struct Token {
     self_close: bool = false
 }
 
-/// Match values using ASCII case folding. An empty setting disables that
-/// field-specific match. Password input types and nav tags always apply.
+/// The first visible content_id selects a subtree. skip_id takes priority.
+/// Match ids and input names exactly and preferred_image as a substring,
+/// folding ASCII case. Empty settings disable those matches individually.
+/// Password types always set the flag in the retained scope.
 pub struct Selectors {
     pub content_id: str = ""
     pub skip_id: str = ""

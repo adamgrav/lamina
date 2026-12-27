@@ -1,0 +1,17 @@
+namespace article
+
+test "a consumer can use all three entry points and read the owned fields" {
+    let source = "<p>before</p><form id=signup><img src=/logo><img src=/icon><input type=password><input name=pin>Go</form>"
+    let .Some(whole) = lamina.read(source) else { assert false; return }
+    assert whole.items.len() == 2 && whole.image == "/logo"
+    assert whole.password && !whole.code
+
+    let options = lamina.Selectors {
+        content_id: "signup", code_name: "pin", preferred_image: "icon"
+    }
+    let .Some(form) = lamina.select(source, options) else { assert false; return }
+    assert form.image == "/icon" && form.password && form.code
+    assert form.items.len() == 1
+    assert form.items[0].source == lamina.Source.Text
+    assert form.items[0].value == lamina.decode("G&#111;")
+}

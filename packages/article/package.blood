@@ -1,0 +1,6 @@
+Package {
+    name: "article"
+    entry: "article.main"
+    caps: [.Stdio]
+    deps: [Dep { name: "lamina", caps: [] }]
+}

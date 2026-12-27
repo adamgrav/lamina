@@ -16,14 +16,16 @@ priv fn Page.append_text(mut page: Page, raw: str) {
     if !value.is_empty() { page.items.push(Item { source: .Text, value: move value }) }
 }
 
-/// Collect the whole page, skipping navigation and raw script/style blocks.
-/// Use select to limit the scope, name fields, or prefer a particular image.
+/// Collect page fields with the default selectors. Ignore nav, noscript,
+/// script and style. Treat title and textarea content as text.
+/// Returns None for the same size and depth limits as select.
 pub fn read(html: str) -> Option<Page> from {} {
     select(html, Selectors {})
 }
 
-/// Stop after the chosen subtree. Without a match use the whole input.
-/// Reject an empty document, over 4 MiB, or more than 128 open elements.
+/// Stop after the first visible matching subtree. With no match, return
+/// fields from the whole visible page. Return None for empty input, more
+/// than 4 MiB of UTF-8 bytes, or over 128 open elements while scanning.
 pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
     let n = html.len()
     if n == 0 || n > 4194304 {
