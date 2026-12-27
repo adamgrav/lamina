@@ -3,7 +3,7 @@ namespace lamina
 // Only a few HTML elements affect the reader. Group them by name length
 // so ordinary tags need at most a handful of comparisons.
 @derive(Copy, Eq)
-priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void }
+priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void, Paragraph, ListItem }
 
 priv fn same_tag(name: str, expected: str) -> bool {
     std.text.eq_ignore_ascii_case(name, expected)
@@ -15,8 +15,14 @@ priv fn Element.is_void(kind: Element) -> bool {
 
 priv fn element(name: str) -> Element {
     match name.len() {
-        1 => if same_tag(name, "a") { .Link } else { .Normal }
-        2 => if same_tag(name, "br") || same_tag(name, "hr") { .Void } else { .Normal }
+        1 => match name.byte(0) {
+            'a' | 'A' => .Link
+            'p' | 'P' => .Paragraph
+            _ => .Normal
+        }
+        2 => if same_tag(name, "br") || same_tag(name, "hr") { .Void }
+            else if same_tag(name, "li") { .ListItem }
+            else { .Normal }
         3 => if same_tag(name, "img") { .Image }
             else if same_tag(name, "nav") { .Ignored }
             else if same_tag(name, "col") || same_tag(name, "wbr") { .Void }
@@ -40,6 +46,100 @@ priv fn element(name: str) -> Element {
     }
 }
 
+// Popping any suffix restores the paragraph in scope just before that
+// suffix began. No search through ancestors is needed on ordinary tags.
+@derive(Copy)
+priv struct Opened {
+    name: Span
+    outer_paragraph: u64
+}
+
+// HTML in-body paragraph boundaries. This reader always treats a table
+// as a block start and has no separate quirks or form insertion mode.
+priv fn ends_paragraph(name: str) -> bool {
+    match name.len() {
+        2 => same_tag(name, "dd") || same_tag(name, "dl") || same_tag(name, "dt") || same_tag(name, "h1") ||
+            same_tag(name, "h2") || same_tag(name, "h3") || same_tag(name, "h4") || same_tag(name, "h5") ||
+            same_tag(name, "h6") || same_tag(name, "hr") || same_tag(name, "li") || same_tag(name, "ol") ||
+            same_tag(name, "ul")
+        3 => same_tag(name, "dir") || same_tag(name, "div") || same_tag(name, "nav") || same_tag(name, "pre") ||
+            same_tag(name, "xmp")
+        4 => same_tag(name, "form") || same_tag(name, "main") || same_tag(name, "menu")
+        5 => same_tag(name, "aside") || same_tag(name, "table")
+        6 => same_tag(name, "center") || same_tag(name, "dialog") || same_tag(name, "figure") ||
+            same_tag(name, "footer") || same_tag(name, "header") || same_tag(name, "hgroup") ||
+            same_tag(name, "search")
+        7 => same_tag(name, "address") || same_tag(name, "article") || same_tag(name, "details") ||
+            same_tag(name, "listing") || same_tag(name, "section") || same_tag(name, "summary")
+        8 => same_tag(name, "fieldset")
+        9 => same_tag(name, "plaintext")
+        10 => same_tag(name, "blockquote") || same_tag(name, "figcaption")
+        _ => false
+    }
+}
+
+// Shared HTML scope boundaries plus noscript, whose descendants are hidden.
+priv fn scope_boundary(name: str) -> bool {
+    match name.len() {
+        2 => same_tag(name, "td") || same_tag(name, "th")
+        4 => same_tag(name, "html")
+        5 => same_tag(name, "table")
+        6 => same_tag(name, "applet") || same_tag(name, "object") || same_tag(name, "select")
+        7 => same_tag(name, "caption") || same_tag(name, "marquee")
+        8 => same_tag(name, "noscript") || same_tag(name, "template")
+        _ => false
+    }
+}
+
+priv fn shields_paragraph(name: str) -> bool {
+    scope_boundary(name) || same_tag(name, "button")
+}
+
+// On a new list item, stop at a nested container or other special
+// element. A div, address or paragraph inside the prior item can be
+// left unclosed. Only elements that can appear on our stack matter.
+priv fn item_boundary(name: str) -> bool {
+    // A dialog starts a block for p but isn't a special element for li.
+    if same_tag(name, "div") || same_tag(name, "address") || same_tag(name, "p") ||
+        same_tag(name, "dialog") { return false }
+    if ends_paragraph(name) || shields_paragraph(name) { return true }
+    match name.len() {
+        2 => same_tag(name, "tr")
+        4 => same_tag(name, "body") || same_tag(name, "head")
+        5 => same_tag(name, "frame") || same_tag(name, "tbody") || same_tag(name, "tfoot") || same_tag(name, "thead")
+        6 => same_tag(name, "iframe") || same_tag(name, "keygen")
+        7 => same_tag(name, "bgsound") || same_tag(name, "noembed")
+        8 => same_tag(name, "basefont") || same_tag(name, "colgroup") || same_tag(name, "frameset") || same_tag(name, "noframes")
+        _ => false
+    }
+}
+
+priv fn before_item(html: str, stack: [Opened]) -> u64 {
+    let i = stack.len()
+    while i > 0 {
+        let name = stack[i - 1].name.text(html)
+        if same_tag(name, "li") { return i - 1 }
+        if item_boundary(name) { break }
+        i -= 1
+    }
+    stack.len()
+}
+
+// A stray </li> inside a nested ul or ol cannot close an outer item.
+// A menu stops a new li above, but is not a barrier for an explicit close.
+priv fn closing_depth(html: str, stack: [Opened], name: str, paragraph: u64) -> u64 {
+    if name.len() == 1 && (name.byte(0) == 'p' || name.byte(0) == 'P') { return paragraph }
+    let item = name.len() == 2 && same_tag(name, "li")
+    let i = stack.len()
+    while i > 0 {
+        let open = stack[i - 1].name.text(html)
+        if same_tag(open, name) { return i }
+        if item && (same_tag(open, "ol") || same_tag(open, "ul") || scope_boundary(open)) { return 0 }
+        i -= 1
+    }
+    0
+}
+
 priv fn text_value(raw: str) -> str from {} {
     if !raw.contains("&") { return raw.trim() }
     decode(raw).trim()
@@ -57,7 +157,8 @@ pub fn read(html: str) -> Option<Page> from {} {
     select(html, Selectors {})
 }
 
-/// Stop after the first visible matching subtree. With no match, return
+/// Stop after the first visible matching subtree, including when a new
+/// start tag closes a paragraph or list item. With no match, return
 /// fields from the whole visible page. Return None for empty input, more
 /// than 4 MiB of UTF-8 bytes, or over 128 open elements while scanning.
 pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
@@ -65,12 +166,13 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
     if n == 0 || n > 4194304 {
         return .None
     }
-    let stack: Vec<Span> = []
+    let stack: Vec<Opened> = []
     let page = Page {}
     let preferred = false
     let needle = std.text.ascii_lower_str(fields.preferred_image)
     let match_id = !fields.skip_id.is_empty() || !fields.content_id.is_empty()
     let match_name = !fields.password_name.is_empty() || !fields.code_name.is_empty()
+    let paragraph: u64 = 0
     let hide: u64 = 0
     let target: u64 = 0
     let pos: u64 = 0
@@ -95,6 +197,18 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                     let (_, next) = raw_span(html, tok.next, name)
                     pos = next
                 } else {
+                    // End the previous scope before reading any fields or testing
+                    // the depth limit for its sibling, including void elements.
+                    let keep = if kind == .ListItem { before_item(html, stack) } else { stack.len() }
+                    if paragraph != 0 && (kind == .Paragraph || (name.len() > 1 && ends_paragraph(name))) {
+                        keep = std.num.min(keep, paragraph - 1)
+                    }
+                    if keep < stack.len() {
+                        if target > keep { break }
+                        if hide > keep { hide = 0 }
+                        paragraph = stack[keep].outer_paragraph
+                        stack.truncate(keep)
+                    }
                     let attrs = tok.attrs.text(html)
                     let id = if hide == 0 && kind != .Ignored && match_id && !attrs.is_empty() {
                         attribute(attrs, "id")
@@ -139,7 +253,9 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                             pos = next
                             continue
                         }
-                        stack.push(tok.name)
+                        stack.push(Opened { name: tok.name, outer_paragraph: paragraph })
+                        if kind == .Paragraph { paragraph = stack.len() }
+                        else if paragraph != 0 && name.len() > 1 && shields_paragraph(name) { paragraph = 0 }
                         if select {
                             target = stack.len()
                         }
@@ -153,16 +269,9 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
             }
             .Close => {
                 let name = tok.name.text(html)
-                let found = loop (i: u64 = stack.len()) {
-                    if i == 0 {
-                        break 0
-                    }
-                    if same_tag(stack[i - 1].text(html), name) {
-                        break i
-                    }
-                    continue(i - 1)
-                }
+                let found = closing_depth(html, stack, name, paragraph)
                 if found > 0 {
+                    paragraph = stack[found - 1].outer_paragraph
                     stack.truncate(found - 1)
                     if hide > stack.len() {
                         hide = 0

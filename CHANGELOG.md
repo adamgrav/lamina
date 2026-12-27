@@ -9,6 +9,9 @@ identified a local prototype.
   Add `Page.matched` so readers can distinguish a selected element from
   the whole-page fallback. The library declares zero host capabilities.
   The example uses its own output capability.
+- End selected or skipped paragraphs and list items at implicit sibling
+  boundaries. Preserve nested lists and ignore out-of-scope paragraph
+  and list-item closes. Count simultaneous depth after each implicit close.
 - Choose the first or last image matching a preferred substring. Both
   options keep the first nonempty source as the fallback.
 - Resume after abrupt or `--!>` comment endings. Keep apostrophes and
@@ -16,10 +19,9 @@ identified a local prototype.
   trailing slash that belongs to an unquoted URL.
 - Avoid redundant string copies when trimming text and links. Skip id
   and input-name lookups when the corresponding selectors are empty.
-  Keep tag names as byte ranges into the input, classify each opening tag
-  once and stop checking input attributes once both flags are set in the
-  current scope. Skip the initial run of raw text with the standard
-  library’s byte search.
+  Keep tag names as byte ranges into the input and stop checking input
+  attributes once both flags are set in the current scope. Skip the
+  initial run of raw text with the standard library’s byte search.
 - Exercise truncated UTF-8 snippets, selection precedence, void elements,
   depth and byte limits, and recipes for links, forms and excerpts.
 - Include the character reference data notice and generator, a pinned

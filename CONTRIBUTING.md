@@ -16,8 +16,11 @@ into fixtures or logs.
 - `lex.blood` locates token boundaries and consumes raw text.
   `attrs.blood` shares value scanning with the lexer.
 - `reader.blood` classifies opening tags and manages nesting, visibility
-  and selection. Its stack holds spans into the original input. Compare
-  names with ASCII case folding, including when closing custom elements.
+  and selection. Each frame stores a name span into the input and the
+  paragraph depth to restore when popping it. Apply sibling boundaries
+  before reading the next id or enforcing depth. Test both a selected and
+  a skipped subtree, plus their ancestors, in `omitted_tests.blood`.
+  Compare names with ASCII case folding even for custom elements.
   `model.blood` defines the spans and public types. Only the collected
   fields need to outlive the input.
 - `entity.blood` decodes references. Generate `names.blood` with

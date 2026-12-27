@@ -1,0 +1,163 @@
+namespace lamina.tests
+
+priv fn boundary(html: str) -> lamina.Page {
+    lamina.select(html, lamina.Selectors {
+        content_id: "content", skip_id: "nav", password_name: "Pass1", code_name: "security_code",
+        preferred_image: "CaptchaSecurityImages", last_preferred: true
+    }) ?? lamina.Page {}
+}
+
+priv fn inside(page: lamina.Page) {
+    assert page.matched && page.items.len() == 1
+    assert page.items[0].source == .Href && page.items[0].value == "/inside"
+    assert !page.password && !page.code && page.image.is_empty()
+}
+
+test "a second paragraph cannot add links or prompts to the selected paragraph" {
+    let html = "<P ID=Content><a href=/inside></a><p><a href=/outside></a><input type=password><input name=security_code><img src=/CaptchaSecurityImages>"
+    inside(boundary(html))
+}
+
+test "paragraph closes through formatting before a block or rule takes effect" {
+    for tag in ["address", "article", "aside", "blockquote", "details", "dialog", "div", "dl",
+        "fieldset", "figcaption", "figure", "footer", "form", "header", "hgroup",
+        "h1", "H2", "h3", "h4", "h5", "h6", "hr", "main", "menu", "nav", "ol",
+        "p", "pre", "search", "section", "table", "ul", "li", "dt", "dd", "summary"] {
+        inside(boundary("<p><em id=content><a href='/inside'></a><${tag}></${tag}><input name=Pass1>"))
+    }
+}
+
+test "phrasing tags and raw text do not terminate a paragraph" {
+    let page = boundary("<p id=content>before<br><span>middle</span><img src=/yes><script>'<p>'</script><!--<li>--><textarea><p></textarea>after<P>outside")
+    assert page.matched && page.image == "/yes" && page.items.len() == 4
+    assert page.items[0].value == "before" && page.items[1].value == "middle"
+    assert page.items[2].value == "<p>" && page.items[3].value == "after"
+}
+
+test "an implicit close releases only the hidden scope it actually ends" {
+    for raw in [
+        "<p id=nav><input type=password><P id=CONTENT><a href=/inside></a><p>end",
+        "<p><strong id=nav>hidden<div id=content><a href=/inside></a></div>",
+        "<ul><li id=nav>hidden<li id=content><a href=/inside></a><li>end</ul>",
+        "<div id=nav><p>hidden<p id=content>still hidden</div><p id=content><a href=/inside></a>",
+        "<nav><ul><li>hidden<li id=content>still hidden</ul></nav><li id=content><a href=/inside></a>",
+        "<p id=nav><hr><a id=content href=/inside>"] {
+        inside(boundary(raw))
+    }
+}
+
+test "a selected list item ends at the next item and retains its own sublists" {
+    for tag in ["ul", "OL", "menu"] {
+        let page = boundary("<ul><li id=content>outer<${tag}><li>one<li><a href=/two></a></${tag}>tail<Li><input name=Pass1><a href=/bad></a></ul>")
+        assert page.matched && page.items.len() == 4 && !page.password
+        assert page.items[0].value == "outer" && page.items[1].value == "one"
+        assert page.items[2].source == .Href && page.items[2].value == "/two"
+        assert page.items[3].value == "tail"
+    }
+}
+
+test "an item boundary closes unclosed inline elements, div, address and paragraph" {
+    for name in ["em", "DIV", "address", "p", "span", "custom", "small"] {
+        inside(boundary("<ol><li><${name} id=content><a href=/inside></a><li><input name=security_code></ol>"))
+    }
+}
+
+test "skipped list items hide their own nested lists only" {
+    let page = boundary("<ol id=content><li id=nav>skip<ul><li>hidden<li>hidden</ul><li>keep<li>also</ol>outside")
+    assert page.matched && page.items.len() == 2
+    assert page.items[0].value == "keep" && page.items[1].value == "also"
+}
+
+test "paragraph scope survives an inner button or object until a real sibling" {
+    for container in ["button", "object", "template", "select"] {
+        let page = boundary("<p id=content>before<${container}><p>inner<p>again</${container}>after<div>outside")
+        assert page.matched && page.items.len() == 4
+        assert page.items[0].value == "before" && page.items[1].value == "inner"
+        assert page.items[2].value == "again" && page.items[3].value == "after"
+    }
+}
+
+test "a selected ancestor holds all siblings and a missing target keeps the fallback" {
+    let raw = "<p>first<p>second<ul><li>third<li>fourth</ul>"
+    for html in [raw.clone(), "<main id=content>$raw</main>after"] {
+        let page = boundary(html)
+        assert page.items.len() == 4 && page.matched == html.starts_with("<main")
+        assert page.items[0].value == "first" && page.items[1].value == "second"
+        assert page.items[2].value == "third" && page.items[3].value == "fourth"
+    }
+}
+
+test "omitted siblings free depth before the next start and cannot mask real nesting" {
+    let near = "<div>".repeat(127)
+    for opener in ["<p>", "<li>"] {
+        let series = opener.repeat(300)
+        assert lamina.read("$near$series").is_some()
+        assert lamina.read("$near$series<span>").is_none()
+        let early = boundary("$near${opener[..opener.len() - 1]} id=content>only$series<span>")
+        assert early.matched && early.items.len() == 1 && early.items[0].value == "only"
+    }
+    assert lamina.read("<ul><li>".repeat(65)).is_none()
+    assert lamina.read("<p><button>".repeat(65)).is_none()
+}
+
+test "a paragraph inside suppressed noscript cannot expose hidden links" {
+    let html = "<p id=content><noscript><p>hidden<a href=/outside></a></noscript><a href=/inside></a><p>end"
+    inside(boundary(html))
+}
+
+test "a previously hidden sibling can select a target without retaining decoys" {
+    inside(boundary("<a href=/wrong></a><p id=nav>skip<p id=content><a href=/inside></a><p>after"))
+}
+
+priv fn same_selection(left: lamina.Page, right: lamina.Page) {
+    assert left.matched == right.matched && left.image == right.image
+    assert left.password == right.password && left.code == right.code
+    assert left.items.len() == right.items.len()
+    for i in 0..left.items.len() {
+        assert left.items[i].source == right.items[i].source
+        assert left.items[i].value == right.items[i].value
+    }
+}
+
+test "omitting sibling ends preserves the same fields as explicit closes" {
+    for tag in ["P", "Li"] {
+        let parent = if tag == "P" { "section" } else { "ol" }
+        for outer in ["", " id=content", " id=nav"] {
+            for first in ["", " id=content", " id=nav"] {
+                for second in ["", " id=content", " id=nav"] {
+                    for inside in ["", " id=content", " id=nav"] {
+                        let head = "<${parent}$outer><${tag}$first><span$inside><a href='/a'>A</a><input type=password>"
+                        let rest = "<${tag}$second><img src='/b'><input name=security_code><a href=/b>B</a>"
+                        let tail = "<${tag}><img src=/CaptchaSecurityImages>last</${parent}>outside"
+                        let expected = boundary("$head</span></${tag}>$rest</${tag}>$tail")
+                        for ending in ["", "</span>"] {
+                            same_selection(boundary("$head$ending$rest$tail"), expected)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "special containers shield an outer list item while a dialog does not" {
+    for tag in ["article", "section", "button", "details", "nav", "template", "table"] {
+        let page = boundary("<ul><li id=content>before<${tag}><li></${tag}>after<li>outside</ul>")
+        assert page.matched && page.items.len() == 2
+        assert page.items[0].value == "before" && page.items[1].value == "after"
+    }
+    inside(boundary("<ul><li id=content><dialog><a href=/inside></a><li><input type=password></ul>"))
+}
+
+test "stray list and paragraph closes cannot reach outside their scope" {
+    for tag in ["ol", "UL", "table", "object", "noscript", "template"] {
+        inside(boundary("<ol><li id=content><${tag}></li></${tag}><a href=/inside></a><li><input type=password></ol>"))
+    }
+    for tag in ["button", "object", "noscript", "template"] {
+        inside(boundary("<p id=content><${tag}></p></${tag}><a href=/inside></a><p><input type=password>"))
+    }
+    inside(boundary("<ol id=content><li id=nav><ul></li></ul><input type=password><li><a href=/inside></a></ol>"))
+    inside(boundary("<p id=nav><button></p></button><input type=password><p><a id=content href=/inside>"))
+    inside(boundary("<ol><li id=content><a href=/inside></a><menu></li></menu><input type=password></ol>"))
+    inside(boundary("<p id=content><button><p></p></button><a href=/inside></a></p>"))
+}

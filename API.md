@@ -61,12 +61,43 @@ the first nonempty source if no thumbnail matches.
 “Visible” here means outside skipped subtrees, `nav`, `noscript`, `script` and
 `style`. CSS, the `hidden` attribute and rendered visibility play no role.
 A visible match discards all previously collected fields, including image
-preference and input flags. Selection ends at the matching close, a close
-that pops its ancestor, or end of input. A selected void element contributes
+preference and input flags. Selection ends as soon as the target or one of
+its ancestors closes, including the implied closes below. If still open,
+it ends at the end of input. A selected void element contributes
 only its own fields. If no visible element matches, Lamina returns all
 retained fields from the page. To require that subtree, check
 `page.matched` before using its fields. It stays false for a missing id,
 an empty `content_id` or `lamina.read`.
+
+## Omitted paragraph and list-item ends
+
+For `<p id=post>one<p>two`, selecting `post` returns just `one`. For
+`<ul><li id=post>A<ul><li>B<li>C</ul>D<li>E</ul>`, the same selection
+returns `A`, `B`, `C` and `D`. The inner list stays inside the first item.
+If you skip the first item instead, only `E` remains. A new sibling can
+neither add a link nor set a flag on a completed selection.
+
+Lamina implements a small subset of the HTML
+[in-body rules](https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody).
+
+- A new `p` or block start such as `div`, `h2`, `hr` or `ul` closes the
+  paragraph in button scope. A button can contain its own paragraph.
+  Lamina always treats `table` and `form` as paragraph boundaries. It
+  has no quirks mode or browser form pointer.
+- A new `li` closes the preceding item through unclosed formatting,
+  `address`, `div` and `p`. The search stops at special containers such
+  as `ul`, `ol`, `menu` and `section`. An explicit `</li>` uses list item
+  scope instead. A nested `ul` or `ol` shields the outer item from that
+  end tag. A `menu` does not.
+- Both rules operate before reading the new element’s attributes or
+  checking its depth. They end every selected or skipped descendant
+  that is popped. They leave an enclosing selection or exclusion intact.
+  Suppressed `noscript` contents also shield both scopes.
+
+Other optional ends, formatting reconstruction and browser tree
+construction remain outside this reader. The
+[boundary tests](packages/lamina/src/omitted_tests.blood) include mixed
+case, empty siblings, stray end tags and examples at the nesting limit.
 
 ## Character references
 
@@ -94,8 +125,8 @@ empty string and has no document size or nesting limit.
   size of returned strings.
 - Whitespace-only input and comments can yield `.Some` with an empty
   page. Malformed markup can produce partial results without diagnostics.
-  No implicit end tags are inserted. A close pops through the nearest
-  matching open tag. An unmatched close leaves the stack alone.
+  Outside the paragraph and list-item rules above, an explicit close pops
+  through the nearest matching open tag. Unmatched closes are ignored.
 - `area base br col embed hr img input link meta param source track wbr`
   are void. A slash on another opening tag does not close it. A slash
   in an unquoted attribute, including the last slash in `src=/path/>`,

@@ -65,3 +65,14 @@ test "a text element can follow skipped text and HTML hidden is not a selector" 
     let full = "<div>".repeat(128)
     assert lamina.select("$full<textarea id=t>ok</textarea>", fields).is_none()
 }
+
+test "a selected post owns its nested links and excludes the next post's form" {
+    let source = "<ul><li id=menu><input type=password><li id=post><p>First<p>Second<ul><li><a href=/a>A</a><li><a href=/b>B</a></ul><li><img src=/c><input name=pin><a href=/d>D</a></ul>"
+    let options = lamina.Selectors { content_id: "post", skip_id: "menu", code_name: "pin" }
+    let .Some(post) = lamina.select(source, options) else { assert false; return }
+    assert post.matched && !post.password && !post.code && post.image.is_empty()
+    assert post.items.len() == 6
+    assert post.items[0].value == "First" && post.items[1].value == "Second"
+    assert post.items[2].source == .Href && post.items[2].value == "/a"
+    assert post.items[4].source == .Href && post.items[4].value == "/b"
+}

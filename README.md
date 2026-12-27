@@ -74,6 +74,10 @@ show how to collect links, read a form or join text for search. Each text run
 is trimmed separately, so a space between runs may add whitespace before
 punctuation. Original spacing cannot be recovered.
 
+When an author leaves off `</p>` or `</li>`, the reader can still stop at
+the [next sibling](API.md#omitted-paragraph-and-list-item-ends). Selecting
+`post` in `<p id=post>read this<p>other links` yields only `read this`.
+
 Use Lamina for known markup when these fields are enough. It does limited
 error recovery and cannot reproduce browser layout, tree construction or
 script behavior. Treat every value as untrusted. Lamina never fetches a
