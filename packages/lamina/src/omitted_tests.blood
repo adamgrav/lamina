@@ -78,10 +78,12 @@ test "paragraph scope survives an inner button or object until a real sibling" {
 }
 
 test "a selected ancestor holds all siblings and a missing target keeps the fallback" {
-    let raw = "<p>first<p>second<ul><li>third<li>fourth</ul>"
+    let flags = "<input type=password><input name=security_code><img src=/CaptchaSecurityImages/1><img src=/CaptchaSecurityImages/2>"
+    let raw = "<p>first<p>second$flags<ul><li>third<li>fourth</ul>"
     for html in [raw.clone(), "<main id=content>$raw</main>after"] {
         let page = boundary(html)
         assert page.items.len() == 4 && page.matched == html.starts_with("<main")
+        assert page.password && page.code && page.image == "/CaptchaSecurityImages/2"
         assert page.items[0].value == "first" && page.items[1].value == "second"
         assert page.items[2].value == "third" && page.items[3].value == "fourth"
     }
@@ -156,8 +158,14 @@ test "stray list and paragraph closes cannot reach outside their scope" {
     for tag in ["button", "object", "noscript", "template"] {
         inside(boundary("<p id=content><${tag}></p></${tag}><a href=/inside></a><p><input type=password>"))
     }
-    inside(boundary("<ol id=content><li id=nav><ul></li></ul><input type=password><li><a href=/inside></a></ol>"))
-    inside(boundary("<p id=nav><button></p></button><input type=password><p><a id=content href=/inside>"))
     inside(boundary("<ol><li id=content><a href=/inside></a><menu></li></menu><input type=password></ol>"))
     inside(boundary("<p id=content><button><p></p></button><a href=/inside></a></p>"))
+}
+
+test "a stray close inside an excluded paragraph cannot expose a password" {
+    inside(boundary("<div id=content><p id=nav><button></p></button><input type=password><p><a href=/inside></a></div>"))
+}
+
+test "a stray close inside an excluded list item cannot expose a password" {
+    inside(boundary("<ol id=content><li id=nav><ul></li></ul><input type=password><li><a href=/inside></a></ol>"))
 }

@@ -85,8 +85,11 @@ Lamina implements a small subset of the HTML
   Lamina always treats `table` and `form` as paragraph boundaries. It
   has no quirks mode or browser form pointer.
 - A new `li` closes the preceding item through unclosed formatting,
-  `address`, `div` and `p`. The search stops at special containers such
-  as `ul`, `ol`, `menu` and `section`. An explicit `</li>` uses list item
+  `address`, `div`, `p` and `dialog`. In the HTML [special element
+  list](https://html.spec.whatwg.org/multipage/parsing.html#special),
+  `dialog` is absent even though it closes a paragraph. The item search
+  stops at containers such as `ul`, `ol`, `menu` and `section`.
+  An explicit `</li>` uses list item
   scope instead. A nested `ul` or `ol` shields the outer item from that
   end tag. A `menu` does not.
 - Both rules operate before reading the new element’s attributes or
