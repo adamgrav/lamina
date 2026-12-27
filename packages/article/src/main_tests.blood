@@ -10,7 +10,7 @@ test "a consumer can use all three entry points and read the owned fields" {
         content_id: "signup", code_name: "pin", preferred_image: "icon"
     }
     let .Some(form) = lamina.select(source, options) else { assert false; return }
-    assert form.image == "/icon" && form.password && form.code
+    assert form.matched && form.image == "/icon" && form.password && form.code
     assert form.items.len() == 1
     assert form.items[0].source == lamina.Source.Text
     assert form.items[0].value == lamina.decode("G&#111;")

@@ -1,8 +1,8 @@
 # Lamina changes
 
-## 0.1.0 — release candidate
+## 0.1.0
 
-This is the first standalone source candidate under the MIT license.
+This is the first standalone version under the MIT license.
 The earlier 0.0.1 manifest identified a local prototype.
 
 - Keep the existing `read`, `select` and `decode` calls and field types.
@@ -28,6 +28,9 @@ The earlier 0.0.1 manifest identified a local prototype.
   rebuild. Verify the licenses and installed bytes as well as the example.
 - Add a [local playground](packages/playground/README.md) built from the
   same reader, with fields, JSON and a generated Blood test for each input.
+- Index all 2,125 complete named references in a compact table. Check
+  the full spelling within a bucket of at most seven names. Keep the 93
+  two-scalar results intact. Compare common names directly.
 - Include the character reference data notice and generator, a pinned
   library shell, a sample consumer and a reproducible source archive check.
 

@@ -5,6 +5,8 @@ pub fn main() -> u8 fails { std.sys.IoError } {
     let source = "<nav>Home</nav><main id=article>Read <a href='/a?x=1&amp;y=2'>more</a></main>"
     let options = lamina.Selectors { content_id: "article" }
     let .Some(page) = lamina.select(source, options) else { return 1 }
+    // Only the article belongs in this output. A missing id falls back to the full page.
+    if !page.matched { return 1 }
     provide { std.sys.Host } {
         for item in page.items {
             let label = match item.source {

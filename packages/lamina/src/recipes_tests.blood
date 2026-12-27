@@ -3,6 +3,7 @@ namespace lamina.recipes
 test "scoped link extraction keeps relative hrefs decoded" {
     let html = "<nav><a href='/home'>Home</a></nav><main id=article>See <a href='../guide?page=2&amp;lang=en'>guide</a> and <a href='faq.html'>FAQ</a>.</main>"
     let page = lamina.select(html, lamina.Selectors { content_id: "article" }) ?? lamina.Page {}
+    assert page.matched
     let hrefs = Vec.new()
     for item in page.items {
         if item.source == .Href {
@@ -12,6 +13,24 @@ test "scoped link extraction keeps relative hrefs decoded" {
     assert hrefs.len() == 2
     assert hrefs[0] == "../guide?page=2&lang=en"
     assert hrefs[1] == "faq.html"
+}
+
+// Require a specific section. A missing section would otherwise give
+// the caller every visible link on the page.
+fn article_only(html: str) -> Option<lamina.Page> from {} {
+    let .Some(page) = lamina.select(html, lamina.Selectors { content_id: "article" }) else { return .None }
+    if !page.matched { return .None }
+    .Some(page)
+}
+
+test "a required section excludes fallback links but may be empty" {
+    let before = "<header><a href='/promo'>Promo</a></header>"
+    assert article_only(before).is_none()
+    assert article_only("").is_none()
+    let .Some(empty) = article_only("$before<main id=article></main>") else { assert false; return }
+    assert empty.matched && empty.items.is_empty()
+    let .Some(page) = article_only("$before<main id=article>Body</main>") else { assert false; return }
+    assert page.items.len() == 1 && page.items[0].value == "Body"
 }
 
 test "form selection prefers matching image and named code field" {
@@ -27,6 +46,7 @@ test "form selection prefers matching image and named code field" {
 test "join text runs for search without link destinations" {
     let html = "<section id=excerpt>Read <a href='/guide'>the guide</a> before <b>starting</b>!</section>"
     let page = lamina.select(html, lamina.Selectors { content_id: "excerpt" }) ?? lamina.Page {}
+    assert page.matched
     // Joining runs normalizes spacing and can put a space before punctuation.
     let excerpt = ""
     for item in page.items {

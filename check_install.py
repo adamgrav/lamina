@@ -15,7 +15,7 @@ def check(git, blood, temp):
     version = prefix.removeprefix("lamina-")
     tag = "v" + version
     readme = sources["README.md"].decode()
-    example = f"blood pkg add github:OWNER/lamina@{tag} --path packages/lamina"
+    example = f"blood pkg add github:adamgrav/lamina@{tag} --path packages/lamina"
     if example not in readme.splitlines():
         raise SystemExit("Check the installation example in the README.")
 

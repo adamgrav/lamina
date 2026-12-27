@@ -23,7 +23,7 @@ returns the visible fields of the whole page. An empty or oversized document,
 or excessive nesting, returns `.None`. The test uses an empty page on
 rejection so the assertion fails.
 
-**0.1.0 release candidate** · Blood 0.0.25 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
+**0.1.0** · Blood 0.0.25 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
 
 ## Try it
 
@@ -41,8 +41,9 @@ tools for Clang.
 nix develop .#library -c blood run article.main
 ```
 
-The [example](packages/article/src/main.blood) reads the article from a short
-synthetic page. It prints a destination before the text of its anchor.
+The [example](packages/article/src/main.blood) requires an article, then
+prints each link destination before its label. If the ID is missing, it
+exits without printing unrelated fields.
 
 ```text
 text Read
@@ -52,16 +53,18 @@ text more
 
 ## Install with Git
 
-When a Git repository has a `v0.1.0` tag, replace `OWNER` with its GitHub
-owner and run this inside your Blood project.
+From a Blood 0.0.25 project, add the library and verify the locked build.
 
 ```sh
-blood pkg add github:OWNER/lamina@v0.1.0 --path packages/lamina
+blood pkg add github:adamgrav/lamina@v0.1.0 --path packages/lamina
+blood check --frozen
 ```
 
 The [package](packages/lamina/package.blood) lives in a workspace alongside
 its example. Keep the path in the command. The project’s `package.lock`
-records the selected revision and content hash.
+records the selected revision and content hash. Commit it with your
+manifest. After the first fetch, run `blood pkg fetch --offline` to
+check that the package is available locally.
 
 ## Use a local copy
 

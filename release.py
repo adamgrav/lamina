@@ -62,7 +62,7 @@ def sources():
                 raise SystemExit(f"Unlisted source {path.name}. Review FILES in release.py.")
     manifest = files["packages/lamina/package.blood"].decode()
     version = re.findall(r'^\s*version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*$', manifest, re.M)
-    if len(version) != 1 or f"## {version[0]} " not in files["CHANGELOG.md"].decode():
+    if len(version) != 1 or files["CHANGELOG.md"].decode().splitlines().count(f"## {version[0]}") != 1:
         raise SystemExit("Expected one package version and a matching change log heading.")
     return f"lamina-{version[0]}", files
 
