@@ -325,7 +325,8 @@ They exclude transfers and application work.
 
 The [omitted-end tests](packages/lamina/src/omitted_tests.blood) check
 the selection, skip, form and depth rules. The previous reader failed
-16 of the 100 final library tests and one of six consumer tests. A
+16 of the 100 library tests available at that revision and one of six
+consumer tests. A
 temporary version with only the scope checks on explicit closes disabled
 failed three tests, including two that expose a hidden password field.
 

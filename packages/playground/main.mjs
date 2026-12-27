@@ -92,14 +92,20 @@ function resetCopy() {
   const available = view !== "fields" && !explanation
   get("copy").hidden = !available
   get("count").hidden = available
-  get("copy-label").textContent = view === "blood" ? "Copy test" : "Copy JSON"
+  get("copy-label").textContent = get("copy").disabled
+    ? "Copying…" : view === "blood" ? "Copy test" : "Copy JSON"
 }
 
 async function copyResult() {
-  if (hidden("copy")) return
+  const button = get("copy")
+  if (button.hidden || button.disabled) return
   const revision = ++copyRevision
   const output = get(view)
   clearTimeout(copyTimer)
+  // Take a snapshot at the click, and keep later writes in order even if
+  // a permission prompt is still open while the input changes.
+  button.disabled = true
+  get("copy-label").textContent = "Copying…"
   try {
     await navigator.clipboard.writeText(output.textContent)
     if (revision !== copyRevision) return
@@ -117,6 +123,9 @@ async function copyResult() {
     selection.addRange(range)
     get("copy-label").textContent = "Selected"
     get("hint").textContent = "Use your browser’s Copy command on the selection. Remove private details before sharing."
+  } finally {
+    button.disabled = false
+    if (revision !== copyRevision) resetCopy()
   }
 }
 

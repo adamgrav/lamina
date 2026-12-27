@@ -41,8 +41,10 @@ and value. For more than nine items it checks the first eight and last
 item individually. It includes the full input, including any form values.
 Use **Copy JSON** or **Copy test** to copy just the visible output. If
 your browser blocks clipboard access, the button selects the output for
-you to copy manually. Lamina never reads the clipboard. The generated
-test includes the original input. Remove sensitive data before sharing it.
+you to copy manually. The button copies the output as it was when you
+clicked it. Editing while a browser prompt is open cannot change that
+snapshot. Lamina never reads the clipboard. The generated test includes
+the original input. Remove sensitive data before sharing it.
 Examples retain edits in memory until you reset that example or reload.
 The page never inserts your input as HTML, never fetches a destination and
 has no telemetry. Treat the results and any generated test as sensitive

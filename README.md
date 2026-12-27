@@ -30,7 +30,7 @@ rejection so the assertion fails.
 The [offline playground](packages/playground/README.md) runs the actual
 reader in WebAssembly. Edit a sample, compare the extracted fields and
 JSON, then use **Copy test** to take the generated Blood test back to your project.
-Open `lamina-0.1.0-playground.html` if you have the built page.
+After a local build, open `target/lamina-0.1.0-playground.html`.
 
 With Blood 0.0.25 and Clang installed, run `blood run article.main` at the
 source root. Alternatively, the pinned Nix shell provides Blood on Apple
@@ -53,7 +53,8 @@ text more
 
 ## Install with Git
 
-From a Blood 0.0.25 project, add the library and verify the locked build.
+With Git on your path, add the library to a Blood 0.0.25 project and
+verify the locked build.
 
 ```sh
 blood pkg add github:adamgrav/lamina@v0.1.0 --path packages/lamina
@@ -111,6 +112,8 @@ and uncommon names, and cases where the readers disagree. Compare your
 own pages first, especially if you rely on recovery from malformed HTML.
 
 ## Verification
+
+The installation check uses Git. The Nix shell provides Blood and Python.
 
 ```sh
 nix develop .#library
