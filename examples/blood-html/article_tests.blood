@@ -1,0 +1,16 @@
+namespace sample
+
+test "render an article and read it back" {
+    let title = "Linen & ink <№ 3>"
+    let card = html"""
+        <nav>Index</nav><article id="card">
+        <h1>${title}</h1><a href="/work?a=1&amp;b=2">More</a>
+        </article><footer>Outside</footer>
+        """
+    let fields = lamina.Selectors { content_id: "card" }
+    let page = lamina.select(card.as_str(), fields) ?? lamina.Page {}
+    assert page.matched && page.items.len() == 3
+    assert page.items[0].source == .Text && page.items[0].value == title
+    assert page.items[1].source == .Href && page.items[1].value == "/work?a=1&b=2"
+    assert page.items[2].source == .Text && page.items[2].value == "More"
+}

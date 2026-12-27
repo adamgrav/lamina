@@ -1,0 +1,57 @@
+namespace sample
+
+test "all complete names match the exact lookup and both upstream contexts" {
+    let input = COMPLETE_REFERENCES
+    let count: u64 = 0
+    let dual: u64 = 0
+    let start: u64 = 0
+    while start < input.len() {
+        let end = std.text.find_byte_in(input, start, input.len(), ';')
+        let name = input[(start + 1)..end]
+        let raw = input[start..(end + 1)].clone()
+        let result = lamina.decode(raw)
+        assert result == html.decode_entities(raw)
+        assert result == html.decode_entities_in(raw, .Attribute)
+        let bytes: [u8; 6] = [0; 6]
+        let size = html.named_entity_into(name, mut bytes)
+        assert size == result.len()
+        for i in 0..size { assert result.byte(i) == bytes[i] }
+        let chars = std.text.char_count(result)
+        if chars == 2 { dual += 1 }
+        count += 1
+        start = end + 1
+    }
+    assert count == 2125 && dual == 93
+}
+
+test "legacy spellings without a terminator keep their distinct contracts" {
+    let input = LEGACY_NAMES
+    let start: u64 = 0
+    let count: u64 = 0
+    while start < input.len() {
+        let end = std.text.find_byte_in(input, start, input.len(), ';')
+        let raw = input[start..end].clone()
+        let terminated = input[start..(end + 1)].clone()
+        assert lamina.decode(raw) == raw
+        assert html.decode_entities(raw) == lamina.decode(terminated)
+        assert html.decode_entities(raw) != lamina.decode(raw)
+        count += 1
+        start = end + 1
+    }
+    assert count == 106
+}
+
+test "decimal and hex spellings match at boundaries and inside the legacy range" {
+    let input = NUMERIC_REFERENCES
+    let start: u64 = 0
+    let count: u64 = 0
+    while start < input.len() {
+        let end = std.text.find_byte_in(input, start, input.len(), ';')
+        let raw = input[start..(end + 1)].clone()
+        assert lamina.decode(raw) == html.decode_entities(raw)
+        assert lamina.decode(raw) == html.decode_entities_in(raw, .Attribute)
+        count += 1
+        start = end + 1
+    }
+    assert count == 804
+}
