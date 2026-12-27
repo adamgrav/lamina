@@ -1,7 +1,8 @@
 namespace lamina.tests
 
 priv fn read_items(html: str) -> lamina.Page {
-    lamina.read(html) ?? lamina.Page {}
+    let .Some(page) = lamina.read(html) else { assert false; return lamina.Page {} }
+    page
 }
 
 priv fn text_only(html: str) -> bool {

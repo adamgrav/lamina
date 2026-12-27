@@ -1,0 +1,93 @@
+namespace lamina.tests
+
+test "skip id takes precedence over content id" {
+    let page = lamina.select(
+        "<div id=gate>hidden</div><p>shown</p>",
+        lamina.Selectors { content_id: "gate", skip_id: "GATE" }
+    ) ?? lamina.Page {}
+    assert page.items.len() == 1
+    assert page.items[0].source == .Text && page.items[0].value == "shown"
+}
+
+test "content id inside navigation is ignored" {
+    let page = lamina.select(
+        "<nav><div id=article>hidden</div></nav><p>shown</p>",
+        lamina.Selectors { content_id: "article" }
+    ) ?? lamina.Page {}
+    assert page.items.len() == 1
+    assert page.items[0].source == .Text && page.items[0].value == "shown"
+}
+
+test "visible content subtree follows a hidden candidate" {
+    let page = lamina.select(
+        "<section id=draft><div id=article>hidden</div></section><section id=article>shown</section><p>after</p>",
+        lamina.Selectors { content_id: "article", skip_id: "draft" }
+    ) ?? lamina.Page {}
+    assert page.items.len() == 1
+    assert page.items[0].value == "shown"
+}
+
+test "selected void image and input fields" {
+    let image = lamina.select(
+        "<p>before</p><img src=outside><img id=pick src=chosen.png><img src=after>",
+        lamina.Selectors { content_id: "pick" }
+    ) ?? lamina.Page {}
+    assert image.image == "chosen.png" && image.items.len() == 0
+    let input = lamina.select(
+        "<input type=password><input id=field name=code><input name=code>",
+        lamina.Selectors { content_id: "field", code_name: "code" }
+    ) ?? lamina.Page {}
+    assert !input.password && input.code && input.items.len() == 0
+}
+
+test "closed and unclosed selected trees" {
+    let closed = lamina.select(
+        "<main><section id=body><p>in</p><b>side</b></section><p>after</p></main>",
+        lamina.Selectors { content_id: "body" }
+    ) ?? lamina.Page {}
+    assert closed.items.len() == 2
+    assert closed.items[0].value == "in" && closed.items[1].value == "side"
+    let open = lamina.select(
+        "<main><section id=body><p>one</p><p>two",
+        lamina.Selectors { content_id: "body" }
+    ) ?? lamina.Page {}
+    assert open.items.len() == 2
+    assert open.items[0].value == "one" && open.items[1].value == "two"
+}
+
+test "hidden and raw elements count towards the depth bound but void elements do not" {
+    let full = "<div>".repeat(128)
+    let room = "<div>".repeat(127)
+    for name in ["script", "style", "nav", "noscript", "title", "textarea"] {
+        assert lamina.read("${room}<${name}>ok</${name}>").is_some()
+        assert lamina.read("${full}<${name}>ok</${name}>").is_none()
+    }
+    assert lamina.read("${full}<input><img><br>").is_some()
+}
+
+test "selection stops at the closing ancestor even after mismatched nesting" {
+    let html = "<div><p id=take>inside<b>bold</div><p>outside</p>"
+    let page = lamina.select(html, lamina.Selectors { content_id: "take" }) ?? lamina.Page {}
+    assert page.items.len() == 2
+    assert page.items[0].value == "inside" && page.items[1].value == "bold"
+}
+
+test "selection checks total input size before reading and depth only while reading" {
+    let options = lamina.Selectors { content_id: "take" }
+    let html = "<p id=take>inside</p>"
+    let tail = "<div>".repeat(129)
+    assert lamina.read("$html$tail").is_none()
+    let page = lamina.select("$html$tail", options) ?? lamina.Page {}
+    assert page.items.len() == 1 && page.items[0].value == "inside"
+    let extra = "é".repeat(2097152)
+    assert lamina.select("$html$extra", options).is_none()
+}
+
+test "attribute matching folds ASCII only and the first matching attribute wins" {
+    let html = "<img src='' SRC=ignored><input name='ÉTÉ' name=été><a href='one' href='two'>go</a>"
+    let page = lamina.select(html, lamina.Selectors {
+        password_name: "été", code_name: "ÉtÉ"
+    }) ?? lamina.Page {}
+    assert !page.password && page.code && page.image.is_empty()
+    assert page.items.len() == 2 && page.items[0].value == "one"
+}

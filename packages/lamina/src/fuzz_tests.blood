@@ -1,0 +1,65 @@
+namespace lamina.tests
+
+priv fn fields_clean(page: lamina.Page) {
+    for item in page.items {
+        assert !item.value.is_empty() && item.value == item.value.trim()
+    }
+}
+
+// All inputs here are shallower than 128 elements and smaller than 4 MiB.
+// Even incomplete markup should return a page at every nonempty prefix.
+priv fn check_prefixes(source: str, sels: lamina.Selectors) -> u64 {
+    let checked: u64 = 0
+    let at: u64 = 0
+    while at <= source.len() {
+        if source.is_char_boundary(at) {
+            checked += 1
+            let prefix = source[0..at].clone()
+            let whole = lamina.read(prefix)
+            assert whole.is_none() == (at == 0)
+            if whole is .Some(p) { fields_clean(p) }
+            let selected = lamina.select(prefix, sels)
+            assert selected.is_none() == (at == 0)
+            if selected is .Some(p) { fields_clean(p) }
+            let decoded = lamina.decode(prefix)
+            assert decoded.is_empty() == prefix.is_empty()
+            if !prefix.contains("&") { assert decoded == prefix }
+        }
+        at += 1
+    }
+    checked
+}
+
+test "structured fields hold across UTF-8 prefixes" {
+    let source = "<nav>skip</nav><main id=content>hi &amp; <a href='/p?x=1&amp;y=2'>go</a><input name=Secret><img src=/img/captcha><p>Privet 日本語 💡</p></main><p>after</p>"
+    let sels = lamina.Selectors { content_id: "CONTENT", password_name: "secret", preferred_image: "CAPTCHA" }
+    let page = lamina.select(source, sels) ?? lamina.Page {}
+    assert page.password && !page.code && page.image == "/img/captcha"
+    assert page.items.len() == 4
+    assert page.items[0].source == .Text && page.items[0].value == "hi &"
+    assert page.items[1].source == .Href && page.items[1].value == "/p?x=1&y=2"
+    assert page.items[2].source == .Text && page.items[2].value == "go"
+    assert page.items[3].source == .Text && page.items[3].value == "Privet 日本語 💡"
+    assert lamina.decode("&amp;lt; &#x1F600; &bogus;") == "&lt; ${std.text.from_scalar(128512)} &bogus;"
+    assert check_prefixes(source, sels) > 100
+}
+
+test "generated snippets retain clean fields at every UTF-8 boundary" {
+    let chunks: Vec<str> = ["<a href='/x?a=1&amp;b=2'>", "</a>", "<nav>", "</nav>", "<main id=content>",
+        "</main>", "<p>", "</p>", "<script>", "</script>", "<style/>",
+        "<textarea>", "</textarea>", "<img src=/p.png>", "<img src=/CAP.png>",
+        "<input type=password>", "<input name=secret>", "&#x1F600;", "&#bad;",
+        "&amp;", "&copy;", "<!--x-->", "<!--", "--!>", "<", ">", "/", "a='", "x=y'", "é", "日本語", "💡", "\t", " ", "\0"]
+    let sels = lamina.Selectors { content_id: "content", password_name: "secret", preferred_image: "cap" }
+    let state: u64 = 97
+    let checked: u64 = 0
+    for i in 0..64 {
+        let snippet = ""
+        for _ in 0..(i % 17 + 4) {
+            state = (state * 48271) % 2147483647
+            snippet.push(chunks[state % chunks.len()])
+        }
+        checked += check_prefixes(snippet, sels)
+    }
+    assert checked > 1000
+}

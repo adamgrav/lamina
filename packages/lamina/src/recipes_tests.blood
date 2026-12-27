@@ -1,0 +1,38 @@
+namespace lamina.recipes
+
+test "scoped link extraction keeps relative hrefs decoded" {
+    let html = "<nav><a href='/home'>Home</a></nav><main id=article>See <a href='../guide?page=2&amp;lang=en'>guide</a> and <a href='faq.html'>FAQ</a>.</main>"
+    let page = lamina.select(html, lamina.Selectors { content_id: "article" }) ?? lamina.Page {}
+    let hrefs = Vec.new()
+    for item in page.items {
+        if item.source == .Href {
+            hrefs.push(item.value.clone())
+        }
+    }
+    assert hrefs.len() == 2
+    assert hrefs[0] == "../guide?page=2&lang=en"
+    assert hrefs[1] == "faq.html"
+}
+
+test "form selection prefers matching image and named code field" {
+    let html = "<form><img src='/logo.png'><img src='/captcha/7.png'><input name='checkout_code'></form>"
+    let selectors = lamina.Selectors {
+        code_name: "checkout_code", preferred_image: "captcha"
+    }
+    let page = lamina.select(html, selectors) ?? lamina.Page {}
+    assert page.image == "/captcha/7.png"
+    assert page.code
+}
+
+test "reconstruct text excerpt without link destinations" {
+    let html = "<section id=excerpt>Read <a href='/guide'>the guide</a> before <b>starting</b></section>"
+    let page = lamina.select(html, lamina.Selectors { content_id: "excerpt" }) ?? lamina.Page {}
+    let excerpt = ""
+    for item in page.items {
+        if item.source == .Text {
+            if !excerpt.is_empty() { excerpt.push(" ") }
+            excerpt.push(item.value)
+        }
+    }
+    assert excerpt == "Read the guide before starting"
+}
