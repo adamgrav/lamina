@@ -322,6 +322,11 @@ if __name__ == "__main__":
         records = []
     if not 0 <= args.rounds <= 96 or args.rounds % 6 or min(args.variants, args.literal) < 0:
         parser.error("Use a multiple of six from 0 to 96 rounds and nonnegative layout counts")
+    # Path('./bench') stringifies to 'bench', which otherwise triggers a
+    # PATH lookup instead of using the file in the working directory.
+    args.binary = args.binary.absolute()
+    if not args.binary.is_file():
+        parser.error(f"No benchmark executable at {args.binary}")
     if args.literal:
         differences = measure(args.binary, variants(args.literal, literal=True), 0, compare_only=True)
         print(f"Literal comparison operator in the generator. {differences}/{args.literal} results differ.")

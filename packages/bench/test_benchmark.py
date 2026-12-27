@@ -45,6 +45,15 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertIn(error, result.stderr)
                 self.assertEqual(path.read_text() if path.exists() else "", "keep" if rounds == "6" else "")
 
+    def test_missing_local_binary_is_reported_before_running(self):
+        script = Path(__file__).resolve().parents[2] / "benchmark.py"
+        with tempfile.TemporaryDirectory() as work:
+            result = subprocess.run([sys.executable, "-B", script, "./bench", "--rounds", "0"],
+                                    cwd=work, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("No benchmark executable at", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_recovery_report_input_count(self):
         self.assertEqual(len({html for _, html in cases()}), 986)
 
