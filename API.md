@@ -18,6 +18,7 @@ The compiler can display these definitions with
 
 | Field | Type and default | When it changes |
 | --- | --- | --- |
+| `matched` | `bool`, false | A nonempty `content_id` matched a visible element, including an empty one |
 | `items` | `Vec<lamina.Item>`, empty | Each nonblank text run or nonblank anchor destination appends one item |
 | `password` | `bool`, false | A retained input has `type=password` or matches `password_name` |
 | `code` | `bool`, false | A retained input matches `code_name` |
@@ -57,8 +58,9 @@ A visible match discards all previously collected fields, including image
 preference and input flags. Selection ends at the matching close, a close
 that pops its ancestor, or end of input. A selected void element contributes
 only its own fields. If no visible element matches, Lamina returns all
-retained fields from the page. A successful result carries no separate
-indicator that the requested id was found.
+retained fields from the page. To require that subtree, check
+`page.matched` before using its fields. It stays false for a missing id,
+an empty `content_id` or `lamina.read`.
 
 ## Character references
 

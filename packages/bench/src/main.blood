@@ -71,7 +71,7 @@ fn reference(raw: str) -> Option<lamina.Page> needs { XML } {
                 continue
             }
             if inside < 0 && std.text.eq_ignore_ascii_case(id, "content") {
-                page = lamina.Page {}
+                page = lamina.Page { matched: true }
                 preferred = false
                 inside = if depth >= 0 { depth } else { XML.depth(r) }
             }
@@ -103,6 +103,7 @@ fn reference(raw: str) -> Option<lamina.Page> needs { XML } {
 }
 
 fn difference(a: lamina.Page, b: lamina.Page) -> str {
+    if a.matched != b.matched { return "selected subtree" }
     if a.password != b.password || a.code != b.code { return "inputs" }
     if a.image != b.image { return "image" }
     if a.items.len() != b.items.len() { return "items ${a.items.len()} vs ${b.items.len()}" }
@@ -121,6 +122,8 @@ fn extract(raw: str) -> Option<lamina.Page> from {} {
 
 fn streamed_difference(output: u64, expected: lamina.Page) -> str needs { XML } {
     let flags = XML.flags(output)
+    if expected.matched != (flags & 4 != 0) { return "SAX selected subtree" }
+    if expected.image.len() != XML.image_length(output) { return "SAX image length" }
     if expected.password != (flags & 1 != 0) || expected.code != (flags & 2 != 0) { return "SAX inputs" }
     if expected.image != (XML.image(output) ?? "") { return "SAX image" }
     let count = XML.count(output)

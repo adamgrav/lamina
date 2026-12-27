@@ -18,6 +18,7 @@ typedef struct {
     uint64_t count;
     uint64_t capacity;
     char *image;
+    size_t image_len;
     int flags;
     int depth;
     int inside;
@@ -81,6 +82,7 @@ static void clear_page(Result *r) {
     r->count = 0;
     free(r->image);
     r->image = NULL;
+    r->image_len = 0;
     r->flags = 0;
     r->preferred = 0;
 }
@@ -148,6 +150,7 @@ static void on_start(void *ctx, const xmlChar *name, const xmlChar **atts) {
         } else {
             if (r->inside < 0 && ieq(id, "content")) {
                 clear_page(r);
+                r->flags |= 4;
                 r->inside = depth;
             }
             if (strcmp(tag, "input") == 0) {
@@ -159,7 +162,8 @@ static void on_start(void *ctx, const xmlChar *name, const xmlChar **atts) {
                 r->preferred = contains_lower(src, "captchasecurityimages");
                 if (!r->image || !*r->image || r->preferred) {
                     free(r->image);
-                    r->image = duplicate(src, strlen(src));
+                    r->image_len = strlen(src);
+                    r->image = duplicate(src, r->image_len);
                     if (!r->image) r->failed = 1;
                 }
             } else if (strcmp(tag, "a") == 0) {
@@ -303,5 +307,6 @@ const char *lamina_value(void *handle, uint64_t i) {
 }
 
 uint64_t lamina_image_length(void *handle) {
-    return strlen(lamina_image(handle));
+    Result *r = handle;
+    return r ? r->image_len : 0;
 }

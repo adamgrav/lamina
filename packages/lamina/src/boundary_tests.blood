@@ -1,5 +1,24 @@
 namespace lamina.tests
 
+test "ASCII trimming preserves nonbreaking spaces at run boundaries" {
+    let source = "<a href=' &#160;url&#160; '> &#160; </a><p>&#xA0;x&#xA0;</p>"
+    let page = lamina.read(source) ?? lamina.Page {}
+    assert page.items.len() == 3 && page.items[0].value == "\u{a0}url\u{a0}"
+    assert page.items[1].value == "\u{a0}" && page.items[2].value == "\u{a0}x\u{a0}"
+}
+
+test "a selected empty element is distinguishable from the whole-page fallback" {
+    let choice = lamina.Selectors { content_id: "take" }
+    let missing = lamina.select("<nav id=take>no</nav><input type=password>", choice) ?? lamina.Page {}
+    assert !missing.matched && missing.password
+    for target in ["<img id=take>", "<title id=take></title>", "<div id=take></div>", "<div id=take>"] {
+        let page = lamina.select("<input type=password>$target", choice) ?? lamina.Page {}
+        assert page.matched && !page.password && page.items.is_empty()
+    }
+    let whole = lamina.read("<p id=take>whole</p>") ?? lamina.Page {}
+    assert !whole.matched && whole.items.len() == 1
+}
+
 test "mixed raw and hidden scopes spend the common depth budget until selection ends" {
     let pick = lamina.Selectors { content_id: "take", skip_id: "skip" }
     let full = "<div>".repeat(125)

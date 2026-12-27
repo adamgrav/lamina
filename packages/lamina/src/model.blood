@@ -14,6 +14,8 @@ pub struct Item {
 /// Flags report the presence of matching inputs, never their values.
 /// Image holds a decoded src or the empty string. URLs stay unresolved.
 pub struct Page {
+    /// A nonempty content_id selected a visible element, even if it had no fields.
+    pub matched: bool = false
     pub password: bool = false
     pub code: bool = false
     pub image: str = ""

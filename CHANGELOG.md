@@ -6,7 +6,8 @@ This is the first standalone source candidate. The earlier 0.0.1 manifest
 identified a local prototype.
 
 - Keep the existing `read`, `select` and `decode` calls and field types.
-  The library declares zero host capabilities. The example uses its own
+  Add `Page.matched` so readers can distinguish a selected element from
+  the whole-page fallback. The library declares zero host capabilities. The example uses its own
   output capability.
 - Resume after abrupt or `--!>` comment endings. Keep apostrophes and
   quotes in unquoted attributes from hiding following markup. Preserve a

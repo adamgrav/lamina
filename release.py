@@ -29,7 +29,7 @@ FILES = """
 """.split()
 FILES += [f"packages/lamina/src/{name}.blood" for name in """
     attrs entity lex model names reader
-    attrs_tests comment_tests entity_tests examples_tests fuzz_tests
+    attrs_tests boundary_tests comment_tests entity_tests examples_tests fuzz_tests
     lex_tests malformed_tests quotes_tests recipes_tests scope_tests
 """.split()]
 

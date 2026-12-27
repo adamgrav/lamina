@@ -1,5 +1,17 @@
 namespace bench
 
+test "a selected subtree resets image length and reports whether selection succeeded" {
+    provide { XML } {
+        let base = "<img src='very-long-before.png'>"
+        assert verify("$base<div id=content></div>").is_empty()
+        assert verify("$base<img src='/captchaſecurityimages'>").is_empty()
+        assert verify("$base<div id=content><img src=x><img src='/CaptchaSecurityImages/123'></div>").is_empty()
+        assert verify("$base<div id=other>unselected</div>").is_empty()
+        let hit = lamina.Page { matched: true }
+        assert !difference(hit, lamina.Page {}).is_empty()
+    }
+}
+
 test "a six round timing block includes every backend permutation exactly once" {
     let seen = Vec.filled<bool>(27, false)
     for round in 0..6 {

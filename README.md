@@ -44,7 +44,7 @@ text more
 test "read an article with a link" {
     let source = "<nav>Home</nav><main id=article>Read <a href='/a?x=1&amp;y=2'>more</a></main>"
     let page = lamina.select(source, lamina.Selectors { content_id: "article" }) ?? lamina.Page {}
-    assert page.items.len() == 3
+    assert page.matched && page.items.len() == 3
     assert page.items[0].source == .Text && page.items[0].value == "Read"
     assert page.items[1].source == .Href && page.items[1].value == "/a?x=1&y=2"
     assert page.items[2].source == .Text && page.items[2].value == "more"
@@ -64,7 +64,8 @@ Python nor libxml2.
 | `lamina.select(html, fields)` | Fields filtered by subtree, skipped id, input names and image preference |
 | `lamina.decode(text)` | One pass over semicolon-terminated named and numeric character references |
 
-**A missing content id falls back to the whole visible page.** The document
+**A missing content id falls back to the whole visible page.** Check
+`page.matched` before using fields that must come from a specific element. The document
 readers return `.None` for empty input, more than 4 MiB of UTF-8 or more
 than 128 simultaneously open elements while scanning. The
 [API reference](API.md) explains selection, field order, malformed input
