@@ -15,3 +15,53 @@ test "a consumer can use all three entry points and read the owned fields" {
     assert form.items[0].source == lamina.Source.Text
     assert form.items[0].value == lamina.decode("G&#111;")
 }
+
+priv fn from_temporary_html(tail: str) -> lamina.Page from {} {
+    let long = "café".repeat(48)
+    let before = "<a href='/old/$long'>$long</a><img src='/old/$long'><input type=password name=pin>"
+    let body = "<section id=take><img src='/new/$long&amp;v'><a href='/go/$long&amp;v'>$long&amp;v"
+    let page = lamina.select("$before<article>$body$tail", lamina.Selectors {
+        content_id: "take", code_name: "pin", preferred_image: "old"
+    }) ?? lamina.Page {}
+    page
+}
+
+test "owned page survives temporary input and selection reset" {
+    for tail in ["</article>outside", ""] {
+        let page = from_temporary_html(tail)
+        let expected = "café".repeat(48)
+        assert page.matched && !page.password && !page.code
+        assert page.image == "/new/$expected&v"
+        assert page.items.len() == 2
+        assert page.items[0].source == .Href && page.items[0].value == "/go/$expected&v"
+        assert page.items[1].source == .Text && page.items[1].value == "$expected&v"
+    }
+}
+
+test "selecting a void input drops prior flags and respects the first name" {
+    let html = "<input type=password name=code><img src=/icon><input id=t type=text name=other name=code>after"
+    let page = lamina.select(html, lamina.Selectors {
+        content_id: "t", code_name: "code", preferred_image: "icon"
+    }) ?? lamina.Page {}
+    assert page.matched && !page.password && !page.code
+    assert page.image.is_empty() && page.items.is_empty()
+}
+
+test "selection retains the trailing slash of an unquoted link at EOF" {
+    let html = "<p>before</p><a id=t href=/x/>after"
+    let page = lamina.select(html, lamina.Selectors { content_id: "t" }) ?? lamina.Page {}
+    assert page.matched && page.items.len() == 2
+    assert page.items[0].source == .Href && page.items[0].value == "/x/"
+    assert page.items[1].source == .Text && page.items[1].value == "after"
+}
+
+test "a text element can follow skipped text and HTML hidden is not a selector" {
+    let fields = lamina.Selectors { content_id: "t", skip_id: "skip" }
+    for html in ["<Title id=skip>before</title><textarea id=t>ok</textarea>", "<div hidden id=t>ok</div>"] {
+        let page = lamina.select(html, fields) ?? lamina.Page {}
+        assert page.matched && page.items.len() == 1
+        assert page.items[0].source == .Text && page.items[0].value == "ok"
+    }
+    let full = "<div>".repeat(128)
+    assert lamina.select("$full<textarea id=t>ok</textarea>", fields).is_none()
+}
