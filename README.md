@@ -99,13 +99,16 @@ Treat the output as untrusted.
 
 ## Performance
 
-For an 8,197-byte synthetic form, a release build on Apple silicon took
-13.65 µs at the median. On x86-64 Linux it took 11.96 µs. A streaming
-libxml2 collector doing the same work took 6.31× and 3.51× as long,
-respectively. These are two machines and one workload. The readers can
-disagree on malformed pages. The development checkout’s `BENCHMARKS.md`
-reports the comparison with both streaming and document readers,
-including disagreements, controls and reproducible commands.
+On one 8,197-byte synthetic form, a release build took **13.59 µs**
+on Apple silicon and **11.52 µs** on x86-64 Linux. A libxml2 streaming
+collector returning the same fields took 6.80× and 3.73× as long in
+paired comparisons. These numbers measure parsing a string in memory.
+They say little about download speed or the time to load a web page.
+
+The [benchmark notes](https://github.com/adamgrav/lamina/blob/v0.1.0/BENCHMARKS.md)
+include all 27 workloads, repeated Mac runs, separate timing for common
+and uncommon names, and cases where the readers disagree. Compare your
+own pages first, especially if you rely on recovery from malformed HTML.
 
 ## Verification
 

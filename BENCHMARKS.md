@@ -1,10 +1,11 @@
 # HTML field extraction benchmarks
 
-On an 8,197-byte workshop signup page, Lamina 0.1.0 took **13.65 µs** on
-Apple silicon and **11.96 µs** on an x86-64 Linux guest. On the Mac the
-libxml2 tree and streaming readers took 134.79 µs and 85.37 µs. The paired
-speed ratios were **9.96×** and **6.31×** on macOS and **7.40×** and
-**3.51×** on Linux.
+On an 8,197-byte workshop signup page, Lamina 0.1.0 took **13.59 µs** on
+Apple silicon and **11.52 µs** on an x86-64 Linux guest in the first
+run. The libxml2 streaming reader took 91.80 µs and 42.51 µs on those
+machines. The median ratios of streaming time to Lamina time were
+**6.80×** and **3.73×**. In three more Mac runs the ratios ranged from
+**6.60× to 6.82×**.
 
 This measures a specific job. All three collectors return text and hrefs in
 order, the selected image, two form flags and whether the requested subtree
@@ -15,9 +16,9 @@ workloads, network throughput or end-to-end application latency.
 
 ## Reproduce the comparison
 
-The Mac tables use revision `4b66b9d`. Linux and the paired comparisons
-use the final candidate at `00361c6`. Only the API guide and regression
-tests changed between them. The archive contains the library and example. The comparison
+Both systems used the same exported revision `a1d0b72` with the compact
+name table. The timing runs used Blood 0.0.25. The source archive
+contains the library, playground and article example. The comparison
 lives in the development repository. The default shell includes headers
 for libxml2 and the native time utility. On macOS, install the Xcode
 command line tools.
@@ -31,7 +32,7 @@ blood test packages/bench
 python3 -B -m unittest packages/bench/test_benchmark.py
 mkdir -p .work
 blood build bench.main --release -o .work/bench-sax
-python3 -B benchmark.py .work/bench-sax --variants 4096 --literal 2048 --audit --rounds 12 --memory --records .work/trials.csv
+python3 -B benchmark.py .work/bench-sax --variants 4096 --literal 2048 --audit --rounds 12 --name-probes --memory --records .work/trials.csv
 ```
 
 Use `--rounds 0` without `--memory` to run only correctness checks. Add
@@ -64,7 +65,14 @@ data. There are no website requests.
 - Four repetitive families exercise Unicode prose, links inside one
   subtree, forms with a preferred image and ignored markup. Their suffixes
   give the number of repeated rows. The mixed form is an independent,
-  hand-structured example. Synthetic pages have limited diversity.
+  hand-structured example. In these 25 pages the only named references
+  are `&amp;` and `&nbsp;`, both handled by direct comparisons.
+- With `--name-probes`, two more pages put 1,470 references in link
+  destinations and the same 1,470 in link text. `names-short` cycles the
+  six direct spellings. `names-table` cycles the other 245 names shared
+  by all three readers on both machines. The longer spellings add bytes.
+  Compare each reader on the same row. The time difference between rows
+  includes those extra bytes and the different output strings.
 - The two machines have different compilers, operating systems, libxml2
   versions and scheduling conditions. Compare implementations within one
   run. These figures are observations, with no speed guarantee.
@@ -73,7 +81,7 @@ data. There are no website requests.
 
 Both machines agreed across **4,096 generated layouts**, the **61** splits
 of multibyte text, references, tags and comments at a 64 KiB boundary, the
-24 scaling inputs and the mixed form. All 2,125 complete HTML names,
+24 scaling inputs, mixed form and both name probes. All 2,125 complete HTML names,
 including 93 two-scalar values, matched Python in text and hrefs. Direct
 decoding also matched 64 legacy numeric cases. Both machines matched
 libxml2 for the 251 shared names tested apart from the two angle bracket
@@ -122,41 +130,45 @@ macOS 27.3.1, Apple Clang 21.0, Blood 0.0.25, system libxml2
 
 | Workload | Bytes | Loops | Lamina µs | DOM µs | SAX µs | DOM / L | SAX / L |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| prose-1 | 180 | 1024 | 0.48 | 6.85 | 3.15 | 14.44 | 6.63 |
-| prose-8 | 698 | 358 | 2.04 | 18.72 | 9.96 | 9.22 | 4.91 |
-| prose-48 | 3734 | 66 | 11.31 | 79.99 | 48.48 | 7.07 | 4.28 |
-| prose-256 | 19854 | 12 | 56.81 | 397.55 | 241.59 | 7.01 | 4.26 |
-| prose-1500 | 117886 | 2 | 320.25 | 2287.59 | 1404.40 | 7.16 | 4.37 |
-| prose-11500 | 920886 | 1 | 2469.54 | 17465.83 | 10833.77 | 7.06 | 4.39 |
-| links-1 | 232 | 1024 | 0.60 | 9.02 | 4.47 | 14.97 | 7.39 |
-| links-8 | 771 | 324 | 2.29 | 23.37 | 14.00 | 10.23 | 6.14 |
-| links-48 | 3965 | 63 | 12.22 | 103.25 | 68.79 | 8.50 | 5.60 |
-| links-256 | 21073 | 11 | 64.51 | 522.81 | 354.71 | 8.14 | 5.51 |
-| links-1500 | 125825 | 1 | 364.17 | 3029.73 | 2041.23 | 8.39 | 5.64 |
-| links-11500 | 990325 | 1 | 2752.08 | 23248.77 | 15270.77 | 8.47 | 5.60 |
-| forms-1 | 246 | 1016 | 0.66 | 8.55 | 4.44 | 13.03 | 6.78 |
-| forms-8 | 1226 | 203 | 2.57 | 30.65 | 18.26 | 11.93 | 7.11 |
-| forms-48 | 6902 | 36 | 13.00 | 160.56 | 98.16 | 12.42 | 7.53 |
-| forms-256 | 36750 | 6 | 66.99 | 833.11 | 514.31 | 12.45 | 7.67 |
-| forms-1500 | 216886 | 1 | 383.52 | 4772.29 | 2972.65 | 12.46 | 7.75 |
-| forms-11500 | 1679886 | 1 | 2941.63 | 36364.25 | 21888.50 | 12.50 | 7.47 |
-| ignored-1 | 345 | 724 | 0.66 | 11.99 | 5.73 | 18.18 | 8.67 |
-| ignored-8 | 2018 | 123 | 3.72 | 50.90 | 29.59 | 13.70 | 7.98 |
-| ignored-48 | 11616 | 21 | 19.65 | 267.99 | 165.30 | 13.61 | 8.41 |
-| ignored-256 | 61692 | 4 | 103.16 | 1396.96 | 866.89 | 13.53 | 8.43 |
-| ignored-1500 | 361996 | 1 | 596.46 | 8086.50 | 4997.42 | 13.53 | 8.39 |
-| ignored-11500 | 2783496 | 1 | 4552.12 | 62075.38 | 37172.75 | 13.57 | 8.15 |
-| mixed-form | 8197 | 30 | 13.65 | 134.79 | 85.37 | 9.96 | 6.31 |
+| prose-1 | 180 | 1024 | 0.48 | 7.18 | 3.55 | 15.10 | 7.37 |
+| prose-8 | 698 | 358 | 2.01 | 20.23 | 10.57 | 10.04 | 5.33 |
+| prose-48 | 3734 | 66 | 11.00 | 86.12 | 51.88 | 7.87 | 4.76 |
+| prose-256 | 19854 | 12 | 53.98 | 419.96 | 256.12 | 7.79 | 4.78 |
+| prose-1500 | 117886 | 2 | 311.52 | 2456.92 | 1503.65 | 7.94 | 4.89 |
+| prose-11500 | 920886 | 1 | 2450.92 | 19341.98 | 12009.23 | 7.98 | 4.95 |
+| links-1 | 232 | 1024 | 0.60 | 9.93 | 4.94 | 16.76 | 8.36 |
+| links-8 | 771 | 324 | 2.36 | 25.56 | 15.99 | 10.75 | 6.56 |
+| links-48 | 3965 | 63 | 12.46 | 117.14 | 76.20 | 9.40 | 5.99 |
+| links-256 | 21073 | 11 | 62.24 | 585.39 | 383.77 | 8.99 | 6.09 |
+| links-1500 | 125825 | 1 | 389.52 | 3301.79 | 2226.15 | 8.22 | 5.70 |
+| links-11500 | 990325 | 1 | 2635.19 | 24832.06 | 16443.83 | 9.47 | 6.22 |
+| forms-1 | 246 | 1016 | 0.67 | 9.08 | 4.93 | 13.36 | 7.13 |
+| forms-8 | 1226 | 203 | 2.49 | 33.41 | 19.98 | 13.34 | 8.12 |
+| forms-48 | 6902 | 36 | 13.62 | 190.52 | 120.49 | 13.33 | 9.08 |
+| forms-256 | 36750 | 6 | 75.36 | 899.85 | 575.27 | 11.85 | 7.59 |
+| forms-1500 | 216886 | 1 | 377.38 | 5213.83 | 3215.17 | 13.44 | 8.31 |
+| forms-11500 | 1679886 | 1 | 2824.06 | 40602.02 | 24352.00 | 14.53 | 8.56 |
+| ignored-1 | 345 | 724 | 0.65 | 13.30 | 6.30 | 20.31 | 9.60 |
+| ignored-8 | 2018 | 123 | 3.55 | 55.35 | 31.86 | 15.71 | 8.98 |
+| ignored-48 | 11616 | 21 | 25.45 | 377.69 | 213.43 | 15.02 | 9.02 |
+| ignored-256 | 61692 | 4 | 100.57 | 1611.34 | 964.70 | 15.71 | 9.57 |
+| ignored-1500 | 361996 | 1 | 596.15 | 8780.69 | 5501.88 | 14.93 | 9.05 |
+| ignored-11500 | 2783496 | 1 | 4364.77 | 66424.02 | 39680.10 | 15.22 | 9.14 |
+| mixed-form | 8197 | 30 | 13.59 | 142.34 | 91.80 | 10.53 | 6.80 |
+| names-short | 43227 | 5 | 196.49 | 1152.93 | 727.42 | 5.84 | 3.72 |
+| names-table | 47609 | 5 | 220.70 | 1740.22 | 1357.54 | 7.91 | 6.10 |
 
 Three further timing passes on the same Mac used the same executable.
-Five paced synthetic download runs were active during these passes.
-Separate background processes and the OS scheduler can affect the measurements.
+Background tasks and scheduling varied. The last repeat was particularly
+slow on the two name probes. For example, Lamina took 502.44 µs on
+`names-table`, compared with 220.70 µs in the first pass. The libxml2
+readers also slowed down on that input. All repeats are retained.
 
 | Mixed form | Lamina µs | DOM µs | SAX µs | DOM / L | SAX / L |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Repeat 1 | 13.63 | 134.41 | 84.99 | 9.86 | 6.24 |
-| Repeat 2 | 13.31 | 135.74 | 85.70 | 10.26 | 6.44 |
-| Repeat 3 | 13.35 | 137.15 | 86.28 | 10.31 | 6.44 |
+| Repeat 1 | 13.51 | 142.81 | 92.42 | 10.78 | 6.80 |
+| Repeat 2 | 13.37 | 143.20 | 90.83 | 10.61 | 6.82 |
+| Repeat 3 | 14.54 | 163.96 | 102.12 | 10.20 | 6.60 |
 
 ## Linux on x86-64
 
@@ -166,31 +178,33 @@ Virtualized Linux, Clang 21.1.8, Blood 0.0.25, Nix libxml2
 
 | Workload | Bytes | Loops | Lamina µs | DOM µs | SAX µs | DOM / L | SAX / L |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| prose-1 | 180 | 1024 | 0.42 | 3.02 | 1.91 | 7.34 | 4.61 |
-| prose-8 | 698 | 358 | 1.74 | 9.23 | 5.44 | 5.28 | 3.12 |
-| prose-48 | 3734 | 66 | 9.41 | 43.47 | 24.03 | 4.61 | 2.57 |
-| prose-256 | 19854 | 12 | 47.32 | 210.42 | 118.01 | 4.44 | 2.50 |
-| prose-1500 | 117886 | 2 | 280.83 | 1200.36 | 661.11 | 4.30 | 2.36 |
-| prose-11500 | 920886 | 1 | 2193.62 | 9156.08 | 5055.92 | 4.16 | 2.31 |
-| links-1 | 232 | 1024 | 0.54 | 4.52 | 2.70 | 8.37 | 4.94 |
-| links-8 | 771 | 324 | 2.06 | 12.22 | 7.37 | 5.94 | 3.57 |
-| links-48 | 3965 | 63 | 10.84 | 55.20 | 32.72 | 5.11 | 3.03 |
-| links-256 | 21073 | 11 | 54.78 | 260.30 | 157.20 | 4.77 | 2.89 |
-| links-1500 | 125825 | 1 | 320.77 | 1486.80 | 900.78 | 4.63 | 2.81 |
-| links-11500 | 990325 | 1 | 2468.33 | 11449.36 | 6985.99 | 4.65 | 2.82 |
-| forms-1 | 246 | 1016 | 0.62 | 4.24 | 2.72 | 6.82 | 4.36 |
-| forms-8 | 1226 | 203 | 2.27 | 17.24 | 10.14 | 7.60 | 4.46 |
-| forms-48 | 6902 | 36 | 11.44 | 87.54 | 51.75 | 7.69 | 4.53 |
-| forms-256 | 36750 | 6 | 59.81 | 447.81 | 266.98 | 7.51 | 4.46 |
-| forms-1500 | 216886 | 1 | 344.63 | 2619.66 | 1584.31 | 7.58 | 4.57 |
-| forms-11500 | 1679886 | 1 | 2673.74 | 20463.88 | 12222.74 | 7.69 | 4.58 |
-| ignored-1 | 345 | 724 | 0.58 | 5.49 | 3.46 | 9.38 | 5.96 |
-| ignored-8 | 2018 | 123 | 3.03 | 29.76 | 15.25 | 9.88 | 5.02 |
-| ignored-48 | 11616 | 21 | 16.86 | 143.98 | 79.10 | 8.48 | 4.68 |
-| ignored-256 | 61692 | 4 | 90.38 | 715.82 | 411.99 | 7.93 | 4.56 |
-| ignored-1500 | 361996 | 1 | 516.68 | 4004.58 | 2359.06 | 7.76 | 4.58 |
-| ignored-11500 | 2783496 | 1 | 3994.82 | 31792.70 | 19238.97 | 7.96 | 4.83 |
-| mixed-form | 8197 | 30 | 11.96 | 88.31 | 41.63 | 7.40 | 3.51 |
+| prose-1 | 180 | 1024 | 0.37 | 2.99 | 1.91 | 8.16 | 5.23 |
+| prose-8 | 698 | 358 | 1.50 | 9.29 | 5.38 | 6.22 | 3.62 |
+| prose-48 | 3734 | 66 | 7.83 | 42.69 | 23.74 | 5.49 | 3.03 |
+| prose-256 | 19854 | 12 | 40.58 | 210.34 | 114.28 | 5.17 | 2.80 |
+| prose-1500 | 117886 | 2 | 235.88 | 1222.98 | 667.84 | 5.16 | 2.80 |
+| prose-11500 | 920886 | 1 | 1881.32 | 9616.88 | 5237.19 | 5.15 | 2.74 |
+| links-1 | 232 | 1024 | 0.49 | 4.50 | 2.74 | 9.04 | 5.54 |
+| links-8 | 771 | 324 | 1.85 | 12.14 | 7.43 | 6.60 | 4.03 |
+| links-48 | 3965 | 63 | 9.50 | 54.41 | 32.53 | 5.74 | 3.43 |
+| links-256 | 21073 | 11 | 47.82 | 263.09 | 161.36 | 5.51 | 3.37 |
+| links-1500 | 125825 | 1 | 278.43 | 1500.24 | 935.95 | 5.40 | 3.34 |
+| links-11500 | 990325 | 1 | 2208.05 | 11647.87 | 7124.59 | 5.29 | 3.24 |
+| forms-1 | 246 | 1016 | 0.57 | 4.33 | 2.75 | 7.53 | 4.81 |
+| forms-8 | 1226 | 203 | 2.02 | 17.83 | 10.35 | 8.71 | 5.08 |
+| forms-48 | 6902 | 36 | 9.91 | 87.55 | 53.02 | 8.99 | 5.39 |
+| forms-256 | 36750 | 6 | 50.55 | 456.64 | 272.63 | 9.06 | 5.40 |
+| forms-1500 | 216886 | 1 | 295.33 | 2651.93 | 1595.77 | 8.96 | 5.42 |
+| forms-11500 | 1679886 | 1 | 2283.08 | 20295.24 | 11918.79 | 8.85 | 5.24 |
+| ignored-1 | 345 | 724 | 0.50 | 5.58 | 3.44 | 11.09 | 7.06 |
+| ignored-8 | 2018 | 123 | 2.60 | 29.61 | 15.33 | 11.43 | 5.87 |
+| ignored-48 | 11616 | 21 | 14.73 | 143.99 | 80.63 | 10.04 | 5.56 |
+| ignored-256 | 61692 | 4 | 75.93 | 724.56 | 410.88 | 9.59 | 5.41 |
+| ignored-1500 | 361996 | 1 | 441.73 | 4135.58 | 2393.67 | 9.25 | 5.39 |
+| ignored-11500 | 2783496 | 1 | 3414.05 | 31482.30 | 18720.47 | 9.21 | 5.46 |
+| mixed-form | 8197 | 30 | 11.52 | 96.25 | 42.51 | 8.18 | 3.73 |
+| names-short | 43227 | 5 | 185.69 | 747.82 | 389.46 | 4.02 | 2.10 |
+| names-table | 47609 | 5 | 214.02 | 807.51 | 443.34 | 3.81 | 2.06 |
 
 ## Peak resident memory
 
@@ -199,24 +213,44 @@ input. The table gives the median of six fresh-process peaks from all six
 launch orders, including the program, input and loaded libraries. The driver
 converts the native time utility’s bytes on macOS or KiB on Linux to MiB.
 These values measure whole-process peaks. On the Mac prose input the two
-streaming implementations were within 0.08 MiB of one another.
+streaming implementations both measured 5.62 MiB at the precision shown.
 
 | Environment | Workload | Lamina MiB | DOM MiB | SAX MiB |
 | --- | --- | ---: | ---: | ---: |
-| macOS | prose-11500 | 5.69 | 17.80 | 5.61 |
-| macOS | links-11500 | 5.02 | 19.59 | 6.47 |
-| macOS | forms-11500 | 3.91 | 31.48 | 7.26 |
-| macOS | ignored-11500 | 4.92 | 48.05 | 8.62 |
-| Linux | prose-11500 | 5.34 | 17.23 | 7.50 |
-| Linux | links-11500 | 4.99 | 19.50 | 7.88 |
-| Linux | forms-11500 | 4.99 | 33.13 | 8.12 |
-| Linux | ignored-11500 | 5.99 | 48.50 | 9.62 |
+| macOS | prose-11500 | 5.62 | 17.80 | 5.62 |
+| macOS | links-11500 | 4.97 | 19.62 | 6.47 |
+| macOS | forms-11500 | 3.88 | 31.48 | 7.26 |
+| macOS | ignored-11500 | 4.89 | 48.07 | 8.62 |
+| Linux | prose-11500 | 5.35 | 17.23 | 7.51 |
+| Linux | links-11500 | 4.88 | 19.51 | 7.88 |
+| Linux | forms-11500 | 4.88 | 33.13 | 8.13 |
+| Linux | ignored-11500 | 5.88 | 48.51 | 9.63 |
 
-## Measuring the change since the prototype
+## What changed in the name table
+
+The generated reader used to branch on each spelling. At `9d9e1fd`
+we packed the same 2,125 names into one string and indexed 2,048
+buckets. No bucket has more than seven entries. After choosing a bucket
+we compare the full length and spelling. We also compare six names
+directly. The generator verifies the original data fingerprint and
+bounds before emitting the table.
+
+The generated source shrank from 138,836 to 61,167 bytes. The release
+playground module shrank from 164,818 to 119,649 bytes (27.4%) with the
+same Blood 0.0.25 and LLVM 21 tools. These are uncompressed WebAssembly
+sizes. The HTML file also includes the interface and license text.
+
+## Earlier measurements
+
+The following three experiments predate the compact table. Their earlier
+versions of the reader, harness and compiler are part of each comparison.
+The tables above measure the current implementation.
+
+### Measuring the change since the prototype
 
 The first prototype report gave a median DOM ratio of 7.38× on Mac and
 4.15× on Linux. A separate experiment rebuilt both the 0.0.1 prototype
-and the 0.1.0 package with the **original** comparison executable from
+and the earlier 0.1.0 candidate with the **original** comparison executable from
 `e3cb1e6`, its unmodified libxml2 walker and its 24 structured inputs.
 Both workspaces used Blood 0.0.25. Only the library package differed.
 Both agreed with the walker on every original field before timing.
@@ -241,7 +275,7 @@ of eight such ratios per input, then the median across inputs. For historical
 DOM ratios use the ratio of the two readers’ medians across the eight
 processes per input and take the median across inputs.
 
-## Blood and reader changes
+### Blood and reader changes
 
 To isolate the upgrade, we ran the previous and revised readers on each
 of Blood 0.0.23 and 0.0.25. We kept both reference readers, the Nix package
@@ -277,7 +311,7 @@ the two process medians in the same block, then take medians first across
 blocks and then across workloads. The private timing kit includes the
 scripts, raw 19,200 rows and individual results.
 
-## Cost and correctness of omitted ends
+### Cost and correctness of omitted ends
 
 To measure the cost of the new rules alone we paired `82eef67` with
 `00361c6` on Blood 0.0.25. We kept both reference readers, build settings
