@@ -5,9 +5,8 @@ string. It walks the markup once, keeps fields in source order and returns
 owned strings. The library uses only the Blood standard library and requests
 no host capabilities.
 
-**0.1.0 is a private release candidate.** It targets Blood 0.0.25. The
-[change log](CHANGELOG.md) covers the transition from the prototype. No
-project license or publication decision has been made.
+**0.1.0 is a release candidate** for Blood 0.0.25. Read the
+[change log](CHANGELOG.md) for the transition from the prototype.
 
 ## Try it
 
@@ -33,8 +32,8 @@ text more
 
 1. Copy the full [packages/lamina](packages/lamina) directory into a workspace
    with `toolchain: "0.0.25"` and `packages/*` in its members. Keep its
-   [data notice](packages/lamina/NOTICE.md)
-   and the accompanying license text.
+   [MIT license](packages/lamina/LICENSE),
+   [data notice](packages/lamina/NOTICE.md) and the `licenses/` directory.
 2. Add `Dep { name: "lamina", caps: [] }` to your package’s `deps` list.
    See the [example manifest](packages/article/package.blood).
 3. Use the `lamina` namespace in your package. This test runs as part of
@@ -97,3 +96,9 @@ The last command builds a source archive and SHA-256 file under `target/`,
 runs the packaged tests and compiles a fresh consumer offline.
 [Contributing](CONTRIBUTING.md) covers sanitizers, reproducibility and the
 separate libxml2 comparison in the development checkout.
+
+## License
+
+Lamina’s original code is [MIT licensed](LICENSE) by Countermatter.
+See the [data notice](packages/lamina/NOTICE.md) for the generated
+character reference table and its accompanying licenses.

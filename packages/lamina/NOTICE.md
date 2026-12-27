@@ -8,10 +8,16 @@ CPython credits its HTML5 table to the WHATWG
 
 Copyright (c) 2001 Python Software Foundation; All Rights Reserved
 
-The [CPython license text](licenses/PYTHON.txt) accompanies this package.
-Keep both files with the generated table. They describe the data source.
-No project license has been selected for Lamina. Review the upstream data
-terms and project licensing before any public distribution.
+The [CPython license](licenses/PYTHON.txt) accompanies the table. The
+generator and reader are Lamina code under the [MIT license](LICENSE).
+Retain these notices when redistributing the generated data.
+
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+
+The [HTML Standard license](https://github.com/whatwg/html/blob/main/LICENSE)
+specifies the BSD 3-Clause License for portions incorporated into source
+code. The complete [WHATWG text](licenses/WHATWG.txt) is included alongside
+the CPython terms.
 
 ## How the table was made
 

@@ -1,8 +1,7 @@
 # Contributing to Lamina
 
-This is a private Blood library. Keep the public interface small and the
-library free of host access, FFI and dependencies outside the standard
-library. Put executable examples in their own packages. Keep local work
+Keep the public interface small. The library uses no host access, FFI or
+dependencies outside the standard library. Put executable examples in their own packages. Keep local work
 and generated measurements under `.work/`.
 
 ## Change the reader
@@ -89,5 +88,6 @@ with `otool` or `readelf`. The build writes the artifacts only after these
 checks pass. The `--check` form compares both existing files byte for byte
 with a new in-memory build and leaves them untouched.
 
-The local archive is for private evaluation. A project license, upstream
-data review and approval to publish are still open decisions.
+Lamina’s original code uses the [MIT license](LICENSE). Keep the package
+copy identical so vendored copies carry the terms. The generated reference
+table also carries the [data notices](packages/lamina/NOTICE.md).

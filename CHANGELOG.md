@@ -1,9 +1,9 @@
 # Lamina changes
 
-## 0.1.0 — private release candidate
+## 0.1.0 — release candidate
 
-This is the first standalone source candidate. The earlier 0.0.1 manifest
-identified a local prototype.
+This is the first standalone source candidate under the MIT license.
+The earlier 0.0.1 manifest identified a local prototype.
 
 - Keep the existing `read`, `select` and `decode` calls and field types.
   Add `Page.matched` so readers can distinguish a selected element from
@@ -28,4 +28,5 @@ identified a local prototype.
   library shell, a sample consumer and a reproducible source archive check.
 
 See the [API reference](API.md) before relying on recovery from malformed
-input. This candidate has no public distribution or project license.
+input. See the [data notice](packages/lamina/NOTICE.md) for the source of
+the generated table.

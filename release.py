@@ -1,4 +1,4 @@
-"""Build or verify the private Lamina source archive in the pinned library shell."""
+"""Build or verify the Lamina source archive in the pinned library shell."""
 
 import argparse
 import gzip
@@ -17,14 +17,16 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 # An explicit list keeps benchmark code, compiler stores and local files out.
 FILES = """
-    README.md API.md CHANGELOG.md CONTRIBUTING.md
+    LICENSE README.md API.md CHANGELOG.md CONTRIBUTING.md
     workspace.blood package.lock flake.nix flake.lock nix/blood.nix
     entities.py release.py
     packages/article/package.blood
     packages/article/src/main.blood
     packages/article/src/main_tests.blood
+    packages/lamina/LICENSE
     packages/lamina/NOTICE.md
     packages/lamina/licenses/PYTHON.txt
+    packages/lamina/licenses/WHATWG.txt
     packages/lamina/package.blood
 """.split()
 FILES += [f"packages/lamina/src/{name}.blood" for name in """
@@ -41,6 +43,8 @@ def sources():
         if not path.is_file() or path.resolve() != path:
             raise SystemExit(f"Expected a regular release file at {name}")
         files[name] = path.read_bytes()
+    if files["LICENSE"] != files["packages/lamina/LICENSE"]:
+        raise SystemExit("The workspace and package MIT licenses differ.")
     for package in ("article", "lamina"):
         for path in (ROOT / "packages" / package / "src").rglob("*.blood"):
             if path.relative_to(ROOT).as_posix() not in files:
