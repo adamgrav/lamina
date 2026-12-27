@@ -1,4 +1,4 @@
-"""Compare equivalent HTML field extraction against the libxml2 tree walker."""
+"""Compare equivalent HTML field extraction against libxml2 DOM and SAX readers."""
 import argparse
 import os
 import re
@@ -70,8 +70,9 @@ def measure(binary, cases, rounds, compare_only=False):
             if rounds:
                 times = [list(map(int, row.split())) for row in run.stdout.splitlines()]
                 assert len(times) == rounds
-                own, other = (median(values) / loops for values in zip(*times))
-                print(f"{name:<15} {size:>9} {loops:>5} {own/1000:10.2f} {other/1000:10.2f} {other/own:6.2f}", flush=True)
+                own, dom, sax = (median(values) / loops for values in zip(*times))
+                print(f"{name:<15} {size:>9} {loops:>5} {own/1000:10.2f} {dom/1000:10.2f} "
+                      f"{sax/1000:10.2f} {dom/own:7.2f} {sax/own:7.2f}", flush=True)
     if failed and not compare_only:
         raise SystemExit(f"{len(failed)} results did not agree")
     return len(failed)
@@ -89,15 +90,15 @@ def peak_memory(binary):
     timer = ["/usr/bin/time", "-lp"] if mac else ["time", "-f", "%M"]
     pattern = rb"(?m)^\s*(\d+)\s+maximum resident set size" if mac else rb"(?m)^(\d+)$"
     unit = 1024**2 if mac else 1024
-    print("Workload            bytes  Lamina MiB  XML MiB")
+    print("Workload            bytes  Lamina MiB  DOM MiB  SAX MiB")
     with tempfile.TemporaryDirectory() as temp:
         file = Path(temp) / "page.html"
         for name, html in fixtures():
             if not name.endswith("-11500"):
                 continue
             size = file.write_bytes(html.encode())
-            peaks = {"--lamina": [], "--xml": []}
-            for repeat in range(4):
+            peaks = {"--lamina": [], "--xml": [], "--sax": []}
+            for repeat in range(6):
                 for flag in reversed(peaks) if repeat % 2 else peaks:
                     result = subprocess.run([*timer, binary, flag, file], check=True,
                                             env={**os.environ, "LC_ALL": "C"},
@@ -106,8 +107,38 @@ def peak_memory(binary):
                     if not match or not int(match[1]):
                         raise RuntimeError(f"Bad RSS measurement for {name} {flag}")
                     peaks[flag].append(int(match[1]) / unit)
-            own, other = (median(values) for values in peaks.values())
-            print(f"{name:<15} {size:>9} {own:11.2f} {other:8.2f}")
+            own, dom, sax = (median(values) for values in peaks.values())
+            print(f"{name:<15} {size:>9} {own:11.2f} {dom:8.2f} {sax:8.2f}")
+
+
+def chunk_edges():
+    """Split multibyte text, character references and quoted tags at 64 KiB."""
+    for token in ("é💡日本", "&amp;&#169;", '<a href="x&amp;y">link</a>', "<!--x-->"):
+        for split in range(len(token.encode()) + 1):
+            space = "x" * (65536 - len(PRE.encode()) - 3 - split)
+            yield f"edge-{split}", PRE + "<p>" + space + token + "end</p>" + END
+
+
+def audit(binary):
+    from collections import Counter, defaultdict
+    from malformed import cases
+
+    scores = defaultdict(Counter)
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "markup"
+        for family, html in cases():
+            path.write_bytes(html.encode())
+            got = subprocess.run([binary, "--audit", path], capture_output=True,
+                                 timeout=5, check=True, text=True).stdout
+            if got not in ("both", "tree", "push", "neither", "rejected"):
+                raise RuntimeError(f"Unknown result for {family}")
+            scores[family][got] += 1
+    print("Recovery cases, by matching reference (diagnostic only)")
+    total = sum(scores.values(), Counter())
+    for name, result in [*scores.items(), ("total", total)]:
+        print(f"{name:<22} both {result['both']:4}   DOM only {result['tree']:4}   "
+              f"SAX only {result['push']:4}   neither {result['neither']:4}   "
+              f"Lamina rejected {result['rejected']:4}")
 
 
 def verify_references(binary):
@@ -142,7 +173,8 @@ def verify_references(binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--rounds", default=10, type=int)
+    parser.add_argument("--rounds", default=12, type=int)
+    parser.add_argument("--malformed", action="store_true", help="compare recovery across malformed families")
     parser.add_argument("--variants", default=256, type=int)
     parser.add_argument("--memory", action="store_true", help="compare peak RSS for the four largest examples")
     parser.add_argument("--literal", type=int, default=0,
@@ -154,9 +186,13 @@ if __name__ == "__main__":
         differences = measure(args.binary, variants(args.literal, literal=True), 0, compare_only=True)
         print(f"Literal comparison operator in the generator. {differences}/{args.literal} results differ.")
     verify_references(args.binary)
+    if args.malformed:
+        audit(args.binary)
+    measure(args.binary, chunk_edges(), 0)
+    print("64 KiB boundary cases matched.")
     measure(args.binary, variants(args.variants), 0)
     print(f"{args.variants} independent layouts matched.")
-    print("Workload            bytes loops  Lamina µs    XML µs  ratio")
+    print("Workload            bytes loops  Lamina µs     DOM µs     SAX µs   DOM/L   SAX/L")
     measure(args.binary, fixtures(), args.rounds)
     if args.memory:
         peak_memory(args.binary)

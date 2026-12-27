@@ -6,8 +6,8 @@ Package {
     caps: [.Env, .Fs, .Stdio, .Clock]
     deps: [Dep { name: "lamina" }]
     ffi: Ffi {
-        symbols: ["htmlReadMemory", "xml*"]
-        macos: Link { libs: ["xml2"] }
-        linux: Link { libs: ["xml2"] }
+        symbols: ["htmlReadMemory", "xml*", "lamina_*"]
+        macos: Link { c_sources: ["sax.c"], libs: ["xml2"] }
+        linux: Link { c_sources: ["sax.c"], libs: ["xml2"] }
     }
 }

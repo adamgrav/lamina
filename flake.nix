@@ -13,7 +13,10 @@
           NIX_LDFLAGS = pkgs.lib.optionalString (linux && withBench)
             "-rpath ${pkgs.lib.getLib pkgs.libxml2}/lib";
           BLOOD_CC = if linux then "clang" else "/usr/bin/clang";
-          shellHook = "unset DEVELOPER_DIR SDKROOT";
+          shellHook = "unset DEVELOPER_DIR SDKROOT\n" + pkgs.lib.optionalString withBench (
+            if linux then "export CPATH=${pkgs.lib.getDev pkgs.libxml2}/include/libxml2"
+            else ''export CPATH="$(xcrun --show-sdk-path)/usr/include/libxml2"''
+          );
         };
       in {
         default = shell true;
