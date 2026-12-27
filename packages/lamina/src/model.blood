@@ -44,4 +44,6 @@ pub struct Selectors {
     pub password_name: str = ""
     pub code_name: str = ""
     pub preferred_image: str = ""
+    /// Use the final preferred match. The fallback stays the first source.
+    pub last_preferred: bool = false
 }

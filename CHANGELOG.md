@@ -7,8 +7,10 @@ identified a local prototype.
 
 - Keep the existing `read`, `select` and `decode` calls and field types.
   Add `Page.matched` so readers can distinguish a selected element from
-  the whole-page fallback. The library declares zero host capabilities. The example uses its own
-  output capability.
+  the whole-page fallback. The library declares zero host capabilities.
+  The example uses its own output capability.
+- Choose the first or last image matching a preferred substring. Both
+  options keep the first nonempty source as the fallback.
 - Resume after abrupt or `--!>` comment endings. Keep apostrophes and
   quotes in unquoted attributes from hiding following markup. Preserve a
   trailing slash that belongs to an unquoted URL.

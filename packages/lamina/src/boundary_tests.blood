@@ -1,5 +1,17 @@
 namespace lamina.tests
 
+test "first and last preferred images respect visibility, selection and fallback" {
+    let source = "<img src='/icon/outside'><div id=pick><img src='logo'><img src='/icon/1'><img src='/ICON/2?a&amp;b'><img src='other'><nav><img src='/icon/nav'></nav></div><img src='/icon/after'>"
+    let settings = lamina.Selectors { content_id: "pick", preferred_image: "Icon" }
+    assert (lamina.select(source, settings) ?? lamina.Page {}).image == "/icon/1"
+    settings.last_preferred = true
+    assert (lamina.select(source, settings) ?? lamina.Page {}).image == "/ICON/2?a&b"
+    for needle in ["", "not present"] {
+        settings.preferred_image = needle.clone()
+        assert (lamina.select(source, settings) ?? lamina.Page {}).image == "logo"
+    }
+}
+
 test "ASCII trimming preserves nonbreaking spaces at run boundaries" {
     let source = "<a href=' &#160;url&#160; '> &#160; </a><p>&#xA0;x&#xA0;</p>"
     let page = lamina.read(source) ?? lamina.Page {}

@@ -86,7 +86,7 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                                 page.code = true
                             }
                         }
-                        if tok.name == "img" && !preferred {
+                        if tok.name == "img" && (!preferred || fields.last_preferred) {
                             let src = attribute(attrs, "src")
                             preferred = !needle.is_empty() && std.text.ascii_lower_str(src).contains(needle)
                             if page.image.is_empty() || preferred { page.image = move src }

@@ -22,7 +22,7 @@ The compiler can display these definitions with
 | `items` | `Vec<lamina.Item>`, empty | Each nonblank text run or nonblank anchor destination appends one item |
 | `password` | `bool`, false | A retained input has `type=password` or matches `password_name` |
 | `code` | `bool`, false | A retained input matches `code_name` |
-| `image` | `str`, empty | First nonempty `img src`, replaced by the first preferred source if present |
+| `image` | `str`, empty | First nonempty `img src`, replaced by a preferred match if present |
 
 Each `Item` has a `source` of type `lamina.Source` and a string `value`.
 `.Text` comes from text and `.Href` from an opening `a` tag. Lamina decodes
@@ -39,8 +39,8 @@ values through these flags.
 
 ## Selectors
 
-Every field of `lamina.Selectors` is a string defaulting to `""`, which
-disables just that match. Comparisons fold ASCII letters only. For example,
+The string fields of `lamina.Selectors` default to `""`, which disables
+that match. Comparisons fold ASCII letters only. For example,
 `ÉtÉ` matches `ÉTÉ` but `été` does not. Names of tags and attributes follow
 the same folding rule.
 
@@ -51,6 +51,12 @@ the same folding rule.
 | `password_name` | Exact input name in addition to the password type check |
 | `code_name` | Exact input name |
 | `preferred_image` | Substring anywhere in a decoded `img src` |
+| `last_preferred` | Boolean, false by default. Choose the last preferred source when true, the first otherwise |
+
+For example, on a page with a logo and two matching thumbnails, set
+`preferred_image: "/thumb/"` to choose the first thumbnail. Add
+`last_preferred: true` to choose the second. Both settings fall back to
+the first nonempty source if no thumbnail matches.
 
 “Visible” here means outside skipped subtrees, `nav`, `noscript`, `script` and
 `style`. CSS, the `hidden` attribute and rendered visibility play no role.
