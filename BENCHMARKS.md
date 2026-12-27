@@ -92,6 +92,23 @@ enter the speed measurements. Review each difference against the
 | Three different results | 13 | 0 |
 | Lamina declined the input, both references skipped | 10 | 10 |
 
+A separate [context test](packages/bench/src/contexts.blood) checks incomplete
+HTML fragments under several enclosing elements. The generator cuts only at
+character boundaries. For each nonempty fragment it compares the fields of
+a whole-page scan, a missing selector and a visible target preceded by decoys.
+It also requires a closed empty target to stay empty regardless of the suffix.
+
+```sh
+blood build bench.fragments.main --release -o .work/fragments
+.work/fragments 250000 97
+.work/fragments 750000 232477
+```
+
+All one million generated cases passed on macOS and Linux. Both machines
+also repeated the first 250,000 in development builds and with address and
+undefined-behavior sanitizers separately. These cases test Lamina’s field
+isolation and trimming. They do not compare a browser’s rendering.
+
 A client relying on a particular version of libxml2 should compare its own
 input families before switching. In particular, test text containing a raw
 less-than sign and incomplete HTML.
