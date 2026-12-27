@@ -59,6 +59,16 @@ each reader’s intended behavior. Keep host versions, input sets,
 timing conditions and exclusions with the results. The source archive
 excludes this comparison and its libxml2 code.
 
+## Continuous integration
+
+The Linux workflow runs on pushes to main and pull requests. It checks the
+pinned compiler archive against its SHA-256, runs the reader and consumer
+tests, and compares extracted fields on shared fixtures without timing them.
+It also tests a temporary Git installation and rebuilds the source archive
+and playground twice. Run the same checks on Apple silicon before a release.
+Use the pinned Nix shells below for cross-platform artifact comparisons.
+The hosted runner uses its own Python and LLVM toolchains.
+
 ## Check installation
 
 Run `nix develop .#library -c python3 -B check_install.py` with Git installed.

@@ -1,0 +1,78 @@
+name: Check Lamina
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lamina-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BLOOD_NO_VERDICT_CACHE: "1"
+      BLOOD_OFFLINE: "1"
+      BLOOD_DAEMON: "0"
+      BLOOD_CC: clang-18
+      LAMINA_WASM_CC: clang-18
+      BLOOD_WASM_LD: wasm-ld-18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install build tools and verify Blood
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libxml2-dev lld-18
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz -o compiler.tar.gz
+          echo "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84  compiler.tar.gz" | sha256sum --check
+          mkdir compiler
+          tar -xzf compiler.tar.gz -C compiler
+          echo "$RUNNER_TEMP/compiler" >> "$GITHUB_PATH"
+
+      - name: Check generated data, API and examples
+        run: |
+          blood --version
+          python3 -B entities.py --check
+          blood check --frozen
+          for package in lamina article; do
+            blood lint "packages/$package"
+            blood test "packages/$package"
+            blood test "packages/$package" --release
+          done
+          blood test packages/lamina --asan
+          blood test packages/lamina --ubsan
+
+      - name: Compare fields with the reference readers
+        env:
+          CPATH: /usr/include/libxml2
+        run: |
+          blood lint packages/bench
+          blood test packages/bench
+          python3 -B -m unittest packages/bench/test_benchmark.py
+          mkdir -p .work
+          blood build bench.main --release -o .work/bench
+          python3 -B benchmark.py .work/bench --variants 256 --rounds 0
+
+      - name: Install in an empty consumer and reproduce the archive
+        run: |
+          python3 -B check_install.py
+          python3 -B release.py
+          python3 -B release.py --check
+
+      - name: Build the playground and test its generated Blood examples
+        run: |
+          blood lint packages/playground
+          python3 -B packages/playground/build.py
+          python3 -B packages/playground/build.py --check
+          git diff --exit-code HEAD
