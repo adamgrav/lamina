@@ -1,5 +1,6 @@
 """Compare equivalent HTML field extraction against libxml2 DOM and SAX readers."""
 import argparse
+import csv
 import os
 import re
 import sys
@@ -123,17 +124,21 @@ def variants(total, literal=False):
         yield f"variant-{n:03}", PRE + "\n".join(rows) + END
 
 
-def paired_results(output, rounds, loops):
-    """Report each time independently. Pair elapsed times within a round for ratios."""
+def samples_for(output, rounds):
     samples = [list(map(int, row.split())) for row in output.splitlines()]
     if not samples or len(samples) != rounds or any(len(row) != 3 or min(row) <= 0 for row in samples):
         raise RuntimeError("Expected three positive elapsed times in each benchmark round")
+    return samples
+
+
+def summarize(samples, loops):
+    """Report each time independently. Pair elapsed times within a round for ratios."""
     times = [median(column) / loops / 1000 for column in zip(*samples)]
     ratios = [median(row[i] / row[0] for row in samples) for i in (1, 2)]
     return (*times, *ratios)
 
 
-def measure(binary, cases, rounds, compare_only=False):
+def measure(binary, cases, rounds, compare_only=False, records=None):
     failed = []
     with tempfile.TemporaryDirectory() as temp:
         file = Path(temp) / "page.html"
@@ -151,7 +156,10 @@ def measure(binary, cases, rounds, compare_only=False):
                     print(name, run.returncode, run.stdout, run.stderr)
                 continue
             if rounds:
-                own, dom, sax, dom_ratio, sax_ratio = paired_results(run.stdout, rounds, loops)
+                samples = samples_for(run.stdout, rounds)
+                if records is not None:
+                    records.extend((name, size, loops, r, *row) for r, row in enumerate(samples))
+                own, dom, sax, dom_ratio, sax_ratio = summarize(samples, loops)
                 print(f"{name:<15} {size:>9} {loops:>5} {own:10.2f} {dom:10.2f} "
                       f"{sax:10.2f} {dom_ratio:7.2f} {sax_ratio:7.2f}", flush=True)
     if failed and not compare_only:
@@ -300,7 +308,18 @@ if __name__ == "__main__":
     parser.add_argument("--memory", action="store_true", help="compare peak RSS for the four largest examples")
     parser.add_argument("--literal", type=int, default=0,
                         help="report differences with an unescaped less-than sign")
+    parser.add_argument("--records", type=Path, metavar="PATH",
+                        help="save raw per-round nanoseconds to a new CSV file after all comparisons pass")
     args = parser.parse_args()
+    records = None
+    if args.records:
+        if not args.rounds:
+            parser.error("--records requires timed rounds")
+        if args.records.exists():
+            parser.error("--records refuses to overwrite an existing file")
+        if not args.records.parent.is_dir():
+            parser.error("--records parent directory does not exist")
+        records = []
     if not 0 <= args.rounds <= 96 or args.rounds % 6 or min(args.variants, args.literal) < 0:
         parser.error("Use a multiple of six from 0 to 96 rounds and nonnegative layout counts")
     if args.literal:
@@ -317,11 +336,16 @@ if __name__ == "__main__":
     if args.rounds:
         print(f"Scaling set. {args.rounds} rounds. Median times and median paired ratios.")
         print("Workload            bytes loops  Lamina µs     DOM µs     SAX µs   DOM/L   SAX/L")
-    measure(args.binary, fixtures(), args.rounds)
+    measure(args.binary, fixtures(), args.rounds, records=records)
     print("24 scaling fixtures matched. Mixed form measured separately." if args.rounds
           else "24 scaling fixtures matched.")
-    measure(args.binary, [("mixed-form", mixed_form())], args.rounds)
+    measure(args.binary, [("mixed-form", mixed_form())], args.rounds, records=records)
     if not args.rounds:
         print("Mixed form matched.")
     if args.memory:
         peak_memory(args.binary)
+    if args.records:
+        with args.records.open("x", encoding="utf-8", newline="") as out:
+            writer = csv.writer(out, lineterminator="\n")
+            writer.writerow(("case", "size", "loops", "round", "lamina_ns", "dom_ns", "sax_ns"))
+            writer.writerows(records)
