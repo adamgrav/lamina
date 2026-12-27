@@ -7,8 +7,8 @@ fn is_void(name: str) -> bool {
 }
 
 priv fn text_value(raw: str) -> str from {} {
-    if !raw.contains("&") { return raw.trim().clone() }
-    decode(raw).trim().clone()
+    if !raw.contains("&") { return raw.trim() }
+    decode(raw).trim()
 }
 
 priv fn Page.append_text(mut page: Page, raw: str) {
@@ -33,6 +33,8 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
     let page = Page {}
     let preferred = false
     let needle = std.text.ascii_lower_str(fields.preferred_image)
+    let match_id = !fields.skip_id.is_empty() || !fields.content_id.is_empty()
+    let match_name = !fields.password_name.is_empty() || !fields.code_name.is_empty()
     let hide: u64 = 0
     let target: u64 = 0
     let pos: u64 = 0
@@ -56,7 +58,7 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                     pos = next
                 } else {
                     let attrs = html[tok.lo..tok.hi]
-                    let id = if hide == 0 { attribute(attrs, "id") } else { "" }
+                    let id = if hide == 0 && match_id { attribute(attrs, "id") } else { "" }
                     let is_ignored = tok.name == "nav" || tok.name == "noscript" ||
                         (!id.is_empty() && std.text.eq_ignore_ascii_case(id, fields.skip_id))
                     let visible = hide == 0 && !is_ignored
@@ -67,13 +69,13 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                     }
                     if visible {
                         if tok.name == "a" {
-                            let href = attribute(attrs, "href").trim().clone()
+                            let href = attribute(attrs, "href").trim()
                             if !href.is_empty() {
                                 page.items.push(Item { source: .Href, value: move href })
                             }
                         }
                         if tok.name == "input" {
-                            let nm = attribute(attrs, "name")
+                            let nm = if match_name { attribute(attrs, "name") } else { "" }
                             if (!nm.is_empty() && std.text.eq_ignore_ascii_case(nm, fields.password_name)) ||
                                 std.text.eq_ignore_ascii_case(attribute(attrs, "type"), "password") {
                                 page.password = true
@@ -99,7 +101,7 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                             pos = next
                             continue
                         }
-                        stack.push(tok.name.clone())
+                        stack.push(move tok.name)
                         if select {
                             target = stack.len()
                         }

@@ -16,23 +16,27 @@ priv fn name_delim(c: u8) -> bool {
     ascii_space(c) || c == '/' || c == '>'
 }
 
-priv fn scan_tag_end(html: str, from: u64) -> u64 {
+// Use the same value boundaries as attribute extraction. Quotes in
+// declarations can stand alone without an equals sign.
+priv fn scan_tag_end(html: str, from: u64, declaration: bool) -> (u64, bool) {
     let n = html.len()
     let i = from
-    let quote: u8 = 0
-    let end = n
-    while i < n && end == n {
+    while i < n {
         let c = html.byte(i)
-        if quote != 0 {
-            if c == quote { quote = 0 }
-        } else if c == '"' || c == '\'' {
-            quote = c
-        } else if c == '>' {
-            end = i
+        if c == '>' { return (i, false) }
+        if c == '/' && i + 1 < n && html.byte(i + 1) == '>' { return (i + 1, true) }
+        if !declaration && c == '=' {
+            let (_, _, next) = attribute_value(html, i + 1)
+            i = next
+        } else if declaration && (c == '"' || c == '\'') {
+            let end = std.text.find_byte_in(html, i + 1, n, c)
+            if end == n { return (n, false) }
+            i = end + 1
+        } else {
+            i += 1
         }
-        i += 1
     }
-    end
+    (n, false)
 }
 
 // Treat comparisons such as “3 < 5” as text, without splitting the run.
@@ -40,6 +44,25 @@ priv fn markup(html: str, at: u64) -> bool {
     if at + 1 >= html.len() || html.byte(at) != '<' { return false }
     let b = html.byte(at + 1)
     ascii_alpha(b) || b == '!' || b == '?' || b == '/'
+}
+
+priv fn comment_end(html: str, at: u64) -> u64 {
+    let n = html.len()
+    let start = at + 4
+    let i = start
+    while i < n {
+        let end = std.text.find_byte_in(html, i, n, '>')
+        if end == n { return n }
+        // <!--> and <!---> close abruptly. In all other cases the full
+        // delimiter must be in the comment body, after the opening '<!--'.
+        if end == start || (end == start + 1 && html.byte(start) == '-') ||
+            (end >= start + 2 && std.text.matches_at(html, end - 2, "--")) ||
+            (end >= start + 3 && std.text.matches_at(html, end - 3, "--!")) {
+            return end + 1
+        }
+        i = end + 1
+    }
+    n
 }
 
 fn lex(html: str, at: u64) -> Token from {} {
@@ -55,13 +78,11 @@ fn lex(html: str, at: u64) -> Token from {} {
         return Token { kind: .Text, next }
     }
     if at + 4 <= n && html.byte(at + 1) == '!' && html.byte(at + 2) == '-' && html.byte(at + 3) == '-' {
-        let close = html.find_from("-->", at + 4) ?? n
-        let next = if close + 3 <= n { close + 3 } else { n }
-        return Token { kind: .Junk, next: next }
+        return Token { kind: .Junk, next: comment_end(html, at) }
     }
     let second = html.byte(at + 1)
     if second == '!' || second == '?' {
-        let end = scan_tag_end(html, at + 2)
+        let (end, _) = scan_tag_end(html, at + 2, true)
         let next = if end < n { end + 1 } else { n }
         return Token { kind: .Junk, next: next }
     }
@@ -78,7 +99,7 @@ fn lex(html: str, at: u64) -> Token from {} {
         while i < n && !name_delim(html.byte(i)) {
             i += 1
         }
-        let end = scan_tag_end(html, i)
+        let (end, _) = scan_tag_end(html, i, false)
         if end >= n {
             return Token { kind: .Junk, next: n }
         }
@@ -94,14 +115,10 @@ fn lex(html: str, at: u64) -> Token from {} {
         while name_hi < n && !name_delim(html.byte(name_hi)) {
             name_hi += 1
         }
-        let end = scan_tag_end(html, name_hi)
+        let (end, self_close) = scan_tag_end(html, name_hi, false)
         if end >= n {
             return Token { kind: .Junk, next: n }
         }
-        // An unquoted URL ending in a slash includes that slash.
-        let self_close = end > name_hi && html.byte(end - 1) == '/' &&
-            (end == name_hi + 1 || ascii_space(html.byte(end - 2)) ||
-            html.byte(end - 2) == '"' || html.byte(end - 2) == '\'')
         let attrs_hi = if self_close { end - 1 } else { end }
         return Token {
             kind: .Open
@@ -144,7 +161,7 @@ fn raw_span(html: str, at: u64, name: str) -> (u64, u64) {
                 }
                 let b = html.byte(after)
                 if ascii_space(b) || b == '>' || b == '/' {
-                    let end = scan_tag_end(html, after)
+                    let (end, _) = scan_tag_end(html, after, false)
                     if end < n { return (i, end + 1) } else { return (n, n) }
                 }
             }

@@ -4,6 +4,22 @@ priv fn attr_name_end(b: u8) -> bool {
     ascii_space(b) || b == '=' || b == '/' || b == '>'
 }
 
+// Return the value bounds and the next offset after '='. Only a quote at
+// the beginning of a value can protect '>'. A slash in an unquoted value
+// belongs to the value, including the last slash before '>'.
+fn attribute_value(raw: str, after_equals: u64) -> (u64, u64, u64) {
+    let n = raw.len()
+    let lo = after_equals
+    while lo < n && ascii_space(raw.byte(lo)) { lo += 1 }
+    if lo < n && (raw.byte(lo) == '"' || raw.byte(lo) == '\'') {
+        let hi = std.text.find_byte_in(raw, lo + 1, n, raw.byte(lo))
+        return (lo + 1, hi, if hi < n { hi + 1 } else { n })
+    }
+    let hi = lo
+    while hi < n && !ascii_space(raw.byte(hi)) && raw.byte(hi) != '>' { hi += 1 }
+    (lo, hi, hi)
+}
+
 fn attribute(raw: str, query: str) -> str from {} {
     if query.is_empty() { return "" }
     let n = raw.len()
@@ -25,32 +41,15 @@ fn attribute(raw: str, query: str) -> str from {} {
             while i < n && ascii_space(raw.byte(i)) {
                 i += 1
             }
-            let val_lo = i
-            let val_hi = i
             if i < n && raw.byte(i) == '=' {
-                i += 1
-                while i < n && ascii_space(raw.byte(i)) {
-                    i += 1
+                let (lo, hi, next) = attribute_value(raw, i + 1)
+                if matched {
+                    let value = raw[lo..hi].clone()
+                    return if value.contains("&") { decode(value) } else { value }
                 }
-                if i < n && (raw.byte(i) == '"' || raw.byte(i) == '\'') {
-                    let quote = raw.byte(i)
-                    i += 1
-                    val_lo = i
-                    while i < n && raw.byte(i) != quote {
-                        i += 1
-                    }
-                    val_hi = i
-                    if i < n { i += 1 }
-                } else {
-                    val_lo = i
-                    while i < n && !ascii_space(raw.byte(i)) && raw.byte(i) != '>' {
-                        i += 1
-                    }
-                    val_hi = i
-                }
-            }
-            if matched {
-                return decode(raw[val_lo..val_hi].clone())
+                i = next
+            } else if matched {
+                return ""
             }
         }
     }

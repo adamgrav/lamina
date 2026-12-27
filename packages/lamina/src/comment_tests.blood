@@ -1,0 +1,50 @@
+namespace lamina.tests
+
+priv fn read_items(html: str) -> lamina.Page {
+    lamina.read(html) ?? lamina.Page {}
+}
+
+priv fn text_only(html: str) -> bool {
+    let page = read_items(html)
+    page.items.len() == 1 && page.items[0].source == .Text && page.items[0].value == "first"
+}
+
+test "comments preserve following text links and unicode" {
+    let page = read_items("<!-- café > 日本語 -->first <a href='/u?a=1&amp;b=2'>café 日本語</a>")
+    assert page.items.len() == 3
+    assert page.items[0].source == .Text && page.items[0].value == "first"
+    assert page.items[1].source == .Href && page.items[1].value == "/u?a=1&b=2"
+    assert page.items[2].source == .Text && page.items[2].value == "café 日本語"
+}
+
+test "abrupt and bang comment endings" {
+    assert text_only("<!-->first")
+    assert text_only("<!--->first")
+    assert text_only("<!-- a --!>first")
+    let linked = read_items("<!--x--!><a href='/next'>é</a>")
+    assert linked.items.len() == 2
+    assert linked.items[0].source == .Href && linked.items[0].value == "/next"
+    assert linked.items[1].source == .Text && linked.items[1].value == "é"
+}
+
+test "unclosed comments consume the rest" {
+    let before = read_items("keep<!-- open > still open")
+    assert before.items.len() == 1 && before.items[0].value == "keep"
+    let only = read_items("<!-- open --! also open")
+    assert only.items.is_empty()
+    assert text_only("<!--🙂>α>still hidden -->first")
+    assert text_only("<!--!>still hidden -->first")
+    assert text_only("<!--x---->first")
+    assert text_only("<!--x--!--!>first")
+    let not_closed = read_items("<!-- a --!->not closed")
+    assert not_closed.items.is_empty()
+}
+
+test "many adjacent comments preserve the trailing link" {
+    let html = "<!--x--><!--><!---><!--y--!>".repeat(12000)
+    html.push("<a href='/tail'>end</a>")
+    let page = read_items(html)
+    assert page.items.len() == 2
+    assert page.items[0].source == .Href && page.items[0].value == "/tail"
+    assert page.items[1].source == .Text && page.items[1].value == "end"
+}

@@ -1,0 +1,46 @@
+namespace lamina.tests
+
+priv fn texts_are(html: str, want: [str]) -> bool {
+    let page = lamina.read(html) ?? lamina.Page {}
+    let count: u64 = 0
+    for item in page.items {
+        if item.source == .Text {
+            if count >= want.len() || item.value != want[count] { return false }
+            count += 1
+        }
+    }
+    count == want.len()
+}
+
+test "unquoted apostrophes end at the tag close" {
+    assert texts_are("<p class=Bob's>hi</p><p>after</p>", ["hi", "after"])
+    assert texts_are("<p class=Bob's data=é>café 日本</p><p>💡</p>", ["café 日本", "💡"])
+}
+
+test "quoted values hold angle brackets with spaced equals" {
+    assert texts_are("<p title = \"a>b\">one</p><p title='c>d'>two</p>", ["one", "two"])
+    let page = lamina.read("<a href = \"a>b\">one</a><a href = 'c>d'>two</a>") ?? lamina.Page {}
+    assert page.items.len() == 4
+    assert page.items[0].source == .Href && page.items[0].value == "a>b"
+    assert page.items[2].source == .Href && page.items[2].value == "c>d"
+}
+
+test "quotes inside names and unquoted values are plain bytes" {
+    assert texts_are("<p data'x>name quote</p>", ["name quote"])
+    assert texts_are("<p data'x=\"a>b\">after</p>", ["after"])
+    assert texts_are("<p data=/q?x='v>one</p><p>two</p>", ["one", "two"])
+    assert texts_are("<a href=/q?x=\"v>one</a><p>two</p>", ["one", "two"])
+}
+
+test "a literal quote cannot consume the slash of an unquoted value" {
+    let page = lamina.read("<a href=/O'/ >one</a><a href=/O'/>two</a><img src=/x'/>") ?? lamina.Page {}
+    assert page.items.len() == 4
+    assert page.items[0].source == .Href && page.items[0].value == "/O'/"
+    assert page.items[2].source == .Href && page.items[2].value == "/O'/"
+    assert page.image == "/x'/"
+}
+
+test "a raw end tag uses the same quote rules as a start tag" {
+    assert texts_are("<script>hide</script x=Bob's>after", ["after"])
+    assert texts_are("<textarea>a</textarea title='>'>b", ["a", "b"])
+}
