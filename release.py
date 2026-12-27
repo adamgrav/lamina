@@ -87,7 +87,14 @@ def smoke(temp, prefix, payload):
     consumer = temp / "consumer"
     shutil.copytree(tree / "packages/lamina", consumer / "deps/lamina")
     shutil.copytree(tree / "packages/article", consumer / "app")
-    (consumer / "workspace.blood").write_text('Workspace { members: ["app", "deps/*"], toolchain: "0.0.23" }\n')
+    # The consumer must use the toolchain shipped in the candidate.
+    workspace = (tree / "workspace.blood").read_text(encoding="utf-8")
+    pins = re.findall(r'^\s*toolchain:\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*$', workspace, re.M)
+    if len(pins) != 1:
+        raise SystemExit("Expected one toolchain version in the packaged workspace.")
+    (consumer / "workspace.blood").write_text(
+        f'Workspace {{ members: ["app", "deps/*"], toolchain: "{pins[0]}" }}\n', encoding="utf-8"
+    )
     readme = (tree / "README.md").read_text(encoding="utf-8")
     samples = re.findall(r"^```blood\n(.+?)^```$", readme, re.M | re.S)
     if not samples:

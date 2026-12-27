@@ -5,13 +5,13 @@ string. It walks the markup once, keeps fields in source order and returns
 owned strings. The library uses only the Blood standard library and requests
 no host capabilities.
 
-**0.1.0 is a private release candidate.** It targets Blood 0.0.23. The
+**0.1.0 is a private release candidate.** It targets Blood 0.0.25. The
 [change log](CHANGELOG.md) covers the transition from the prototype. No
 project license or publication decision has been made.
 
 ## Try it
 
-With Blood 0.0.23 and Clang installed, run `blood run article.main` at the
+With Blood 0.0.25 and Clang installed, run `blood run article.main` at the
 source root. Alternatively, the pinned Nix shell provides Blood on Apple
 silicon macOS and x86-64 Linux. On macOS, install the Xcode command line
 tools for Clang.
@@ -32,7 +32,7 @@ text more
 ## Use it in another Blood workspace
 
 1. Copy the full [packages/lamina](packages/lamina) directory into a workspace
-   with `toolchain: "0.0.23"` and `packages/*` in its members. Keep its
+   with `toolchain: "0.0.25"` and `packages/*` in its members. Keep its
    [data notice](packages/lamina/NOTICE.md)
    and the accompanying license text.
 2. Add `Dep { name: "lamina", caps: [] }` to your package’s `deps` list.

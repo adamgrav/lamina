@@ -29,7 +29,7 @@ into fixtures or logs.
 Use `nix develop .#library` for the pinned compiler, standard library and
 Python. On macOS, Clang comes from the system developer tools. The Linux
 shell targets x86-64. NixOS needs `nix-ld` for the unmodified Blood binary.
-Run `blood guide` and consult the skill shipped with Blood 0.0.23.
+Run `blood guide` and consult the skill shipped with Blood 0.0.25.
 
 ```sh
 nix develop .#library
