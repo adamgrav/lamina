@@ -1,0 +1,20 @@
+namespace bench.fragments
+
+fn run() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() != 2 { return 2 }
+    let count = std.num.parse_u64(args[0]) ?? return 2
+    let seed = std.num.parse_u64(args[1]) ?? return 2
+    if count == 0 || count > 10000000 || seed == 0 || seed >= 2147483647 { return 2 }
+    let issue = bench.check_fragments(count, seed)
+    if !issue.is_empty() {
+        std.sys.Stdio.eprintln(issue)
+        return 1
+    }
+    std.sys.Stdio.eprintln("$count fragments passed with seed $seed")
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run() }
+}

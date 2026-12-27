@@ -1,0 +1,75 @@
+namespace bench
+
+// Synthetic UTF-8 fragments. No marker in the alphabet can close the
+// sentinel element or match its id. Each atom contributes at most one
+// open element, well below the 128-level limit even at maximum length.
+@derive(Copy)
+priv struct Stream { state: u64 }
+
+priv fn Stream.pick(mut stream: Stream, bound: u64) -> u64 {
+    stream.state = stream.state * 48271 % 2147483647
+    stream.state % bound
+}
+
+priv fn check_context(raw: str, last: bool) -> str {
+    let selectors = lamina.Selectors {
+        skip_id: "nav", password_name: "pin", code_name: "extra",
+        preferred_image: "hero", last_preferred: last
+    }
+    let base = lamina.select(raw, selectors) ?? return "short fragment rejected"
+    if base.matched { return "bare fragment reported a match" }
+    for entry in base.items {
+        if entry.value.is_empty() || entry.value != entry.value.trim() { return "untrimmed item" }
+    }
+    // A missing selector should produce the same fields as a whole-page
+    // read, even when the fragment contains incomplete tags or comments.
+    selectors.content_id = "lamina-test"
+    let fallback = lamina.select(raw, selectors) ?? return "fallback rejected"
+    let absent = difference(base, fallback)
+    if !absent.is_empty() { return "fallback $absent" }
+
+    // Prefix decoys exercise every field. The reader must discard them
+    // all on selection and retain exactly the same fields through EOF.
+    let prefix = "<a href=/q>old</a><img src=/hero><input type=password name=extra>"
+    let wrapper = "<section id=Lamina-Test>"
+    let inside = lamina.select("$prefix$wrapper$raw", selectors) ?? return "selected fragment rejected"
+    base.matched = true
+    let scoped = difference(base, inside)
+    if !scoped.is_empty() { return "selected $scoped" }
+
+    // Once the target closes, no suffix can change even an empty result.
+    let isolated = lamina.select("$prefix$wrapper</section>$raw", selectors) ?? return "closed target rejected"
+    let closed = difference(lamina.Page { matched: true }, isolated)
+    if !closed.is_empty() { return "closed $closed" }
+    ""
+}
+
+pub fn check_fragments(count: u64, seed: u64) -> str {
+    let stream = Stream { state: seed }
+    let atoms: Vec<str> = [
+        "<", ">", "/", "!", "-", "?", "=", "'", "\"", " ", "\t", "\r", "\n", "\0", "é", "短", "💡",
+        "<a href='/a?x=1&amp;y=2'>", " HREF=/t", "<a href=", "</a>", "<p>", "</p>",
+        "<div id=Nav>", "<div>", "</div>", "<NAV>", "</nav>", "<!--", "-->", "--!>", "<!--->",
+        "<img src=hero>", "<img src=/HeroAlt>", "<img src=icon>", "<img src='", "<input name=PIN>",
+        "<input name=EXTRA type=password>", "&#128;", "&#x1F4A1;", "&amp;", "&amp;lt;", "&#0;",
+        "&#x", "&", ";", "&nwnear;", "<style>", "<style/>", "</STYLE>", "<script>", "</sCRipt>",
+        "<textarea>", "</textarea>", "<title>", "</title>", "<br>", "</>", "id=q", " x='>", "3 < 5"
+    ]
+    for i in 0..count {
+        let n = 1 + stream.pick(48)
+        let raw = ""
+        for _ in 0..n { raw.push(atoms[stream.pick(atoms.len())]) }
+        if raw.len() > 1 && stream.pick(3) == 0 {
+            let at = 1 + stream.pick(raw.len() - 1)
+            while !raw.is_char_boundary(at) { at += 1 }
+            raw = raw[0..at].clone()
+        }
+        let issue = check_context(raw, i % 2 == 1)
+        if !issue.is_empty() { return "seed $seed, case $i, $issue" }
+    }
+    ""
+}
+
+test "selection preserves arbitrary short UTF-8 fragments" {
+    assert check_fragments(1024, 97).is_empty()
+}
