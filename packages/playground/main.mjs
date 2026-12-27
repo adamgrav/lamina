@@ -80,10 +80,14 @@ function drawRows() {
     get(key).className = result?.[key] ? "yes" : ""
   }
   get("image").textContent = result?.image || "—"
+  get("image").scrollTop = 0
 }
 
 function show(next) {
   view = next
+  get("hint").textContent = view === "blood"
+    ? "This test includes the original HTML. Remove private details before sharing it."
+    : samples[current].hint
   for (const button of get("views").children) {
     const selected = button.dataset.view === next
     button.setAttribute("aria-pressed", String(selected))
@@ -140,7 +144,6 @@ function useSample(index, reset = false) {
   for (const key of keys) get(key).value = sample.fields[key] ?? ""
   get("last_preferred").checked = !!sample.fields.last_preferred
   get("more").open = sample.open ?? !!sample.fields.code_name
-  get("hint").textContent = samples[index].hint
   Array.from(get("examples").children).forEach((el, i) => el.setAttribute("aria-pressed", String(i === index)))
   refresh()
 }

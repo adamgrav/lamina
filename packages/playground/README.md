@@ -36,6 +36,10 @@ Blood executable is installed separately from its license files, pass
 
 Use **JSON** to inspect the complete result and **Blood** to get a test
 you can paste below the namespace declaration of a consumer test file.
+The test checks the match, flags, image, item count and each item's type
+and value. For more than nine items it checks the first eight and last
+item individually. It includes the full input, including any form values.
+Remove sensitive data before sharing a test.
 Examples retain edits in memory until you reset that example or reload.
 The page never inserts your input as HTML, never fetches a destination and
 has no telemetry. Treat the results and any generated test as sensitive
@@ -52,6 +56,12 @@ are independent.
 exercise the nesting and byte boundaries, force a resize with 8,192 items
 and repeat 2,000 calls on the same module. The build then compiles and
 runs the generated Blood tests in a fresh native workspace.
+
+For a browser layout check, paste 8,192 copies of `<b>x</b>` (64 KiB)
+into the editor. Switch between Fields, JSON and Blood. On a wide screen
+the selectors should stay in place and the results should scroll inside
+their pane. On a phone the two panes stack. Try a long image source too,
+then reset the example and check the first row is visible.
 
 The browser controls pass user text to the [bridge](reader.mjs) via
 `TextEncoder`. The bridge allocates one block for disjoint input and output

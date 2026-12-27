@@ -47,9 +47,24 @@ console.log("PASS 2,000 repeated calls, ID fallback, image order, limits, UTF-8 
 // Rebuild each generated example as a normal native consumer test.
 import { writeFileSync } from "node:fs"
 import { asTest } from "./snippet.mjs"
+const nested = asTest(samples[1].html, samples[1].fields, pages[1])
+assert.ok(nested.includes("assert !page.password"))
+assert.ok(nested.includes("assert !page.code"))
+assert.ok(nested.includes('assert page.image == ""'))
+assert.ok(nested.includes("assert page.items[3].source == .Href"))
+assert.ok(nested.includes('assert page.items[3].value == "/lake"'))
+for (const n of [0, 1, 8, 9, 10, 8192]) {
+  const html = n ? "<b>x</b>".repeat(n) : "<hr>"
+  const test = asTest(html, {}, select(html))
+  assert.equal((test.match(/\.value ==/g) || []).length, Math.min(n, 9))
+  assert.equal(test.includes("Large result"), n > 9)
+  if (n) assert.ok(test.includes("page.items[" + (n - 1) + '].value == "x"'))
+}
 if (process.argv[3]) {
   const checks = [...samples,
     { name: "No document", html: "", fields: {} },
+    { name: "Many items", html: "<b>🦋</b>".repeat(32) + "<b>End</b>", fields: {} },
+    { name: "Empty match", html: "<p id=notes><p>After", fields: notes },
     { name: "Metacharacters", html: "a \\ b \r\n\t \" $price $1 ${string} \u0000 \u0007 ☾", fields: {} },
     { name: "Quotes", html: "<b id='a$'>a$z</b>", fields: { content_id: "a$" } },
     { name: "Last image", html: samples[2].html, fields: { ...samples[2].fields, last_preferred: true } }

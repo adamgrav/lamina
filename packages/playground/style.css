@@ -88,6 +88,7 @@ summary::marker { color: var(--accent) }
 .feedback[data-tone=warn] { background: var(--warning); color: var(--amber) }
 .feedback[data-tone=plain] { background: var(--faint); color: var(--muted) }
 #status { overflow-wrap: anywhere }
+.feedback[data-tone=ok] #status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #count { flex: 0 0 auto; font-size: 12px; font-variant-numeric: tabular-nums }
 #fields { flex: 1; min-height: 0 }
 .rows,.inspector { height: 0; flex: 1; overflow: auto; min-height: 210px; scrollbar-width: thin; scrollbar-gutter: stable }
@@ -106,6 +107,7 @@ li + li { border-top: 1px solid var(--faint) }
 #flags div { display: flex; align-items: baseline; gap: 9px; font-size: 13px }
 dt { color: var(--muted) }
 dd { font: 12px/1.4 var(--mono); min-width: 0 }
+#image { max-height: 4.2em; overflow: auto }
 dd.yes { color: var(--accent); font-weight: 650 }
 .full { grid-column: 1/-1 }
 .inspector { margin: 2px 0 8px; padding: 14px 20px; font: 13px/1.65 var(--mono) }
@@ -123,6 +125,12 @@ footer span:first-child { font-weight: 650 }
   .bar,.feedback,.options,#flags { padding-inline: 14px }
   #colors,#html { padding-inline: 14px; font-size: 12px }
   li { gap: 5px; grid-template-columns: 18px 43px minmax(0,1fr) }
+}
+/* Only the editor and its controls set the two-column row height.
+   Otherwise the intrinsic height of a long result can stretch both panes. */
+@media (min-width: 801px) {
+  .output { contain: size }
+  .rows,.inspector { min-height: 0 }
 }
 @media (max-width: 800px) {
   .wrap { width: min(620px, calc(100% - 32px)) }

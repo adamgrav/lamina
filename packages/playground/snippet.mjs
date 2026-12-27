@@ -32,9 +32,22 @@ export function asTest(html, fields, page, title = "check the selected fields") 
     if (!page.matched && fields.content_id) lines.push("    // The requested ID was missing. These are whole-page results.")
     lines.push("    assert " + (page.matched ? "" : "!") + "page.matched",
                "    assert page.items.len() == " + page.items.length)
-    if (page.password || fields.password_name) lines.push("    assert " + (page.password ? "" : "!") + "page.password")
-    if (page.code || fields.code_name) lines.push("    assert " + (page.code ? "" : "!") + "page.code")
-    if (page.image || fields.preferred_image) lines.push("    assert page.image == " + quote(page.image))
+    // A false flag is also significant. A sibling outside the selected
+    // element can contain a password input or an image.
+    lines.push("    assert " + (page.password ? "" : "!") + "page.password",
+               "    assert " + (page.code ? "" : "!") + "page.code",
+               "    assert page.image == " + quote(page.image))
+    // Keep a dense document from producing thousands of assertions.
+    const count = page.items.length
+    const check = i => {
+      const item = page.items[i]
+      const path = "page.items[" + i + "]"
+      lines.push("    assert " + path + ".source == ." + item.source,
+                 "    assert " + path + ".value == " + quote(item.value))
+    }
+    for (let i = 0; i < Math.min(8, count); i++) check(i)
+    if (count > 9) lines.push("    // Large result. Checking the first eight items and the last.")
+    if (count > 8) check(count - 1)
   }
   lines.push("}")
   return lines.join("\n")
