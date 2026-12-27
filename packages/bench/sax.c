@@ -1,7 +1,7 @@
 // Benchmark only. Own every extracted field to match the Blood API. Merge
 // adjacent character callbacks (including entities and split UTF-8 bytes)
-// within each text node. The input and working storage are bounded by the
-// same 4 MiB synthetic-document limit as the other readers.
+// within each text node. The 4 MiB limit applies to input bytes. Parser
+// depth and recovery follow libxml2, including any implicit elements.
 #include <libxml/HTMLparser.h>
 #include <libxml/parser.h>
 #include <stdint.h>

@@ -1,0 +1,43 @@
+namespace bench
+
+test "a six round timing block includes every backend permutation exactly once" {
+    let seen = Vec.filled<bool>(27, false)
+    for round in 0..6 {
+        let first = backend_at(round, 0)
+        let second = backend_at(round, 1)
+        let third = backend_at(round, 2)
+        assert first < 3 && second < 3 && third < 3
+        assert first != second && first != third && second != third
+        let key = first * 9 + second * 3 + third
+        assert !seen[key]
+        seen[key] = true
+        for position in 0..3 {
+            assert backend_at(round, position) == backend_at(round + 6, position)
+        }
+    }
+}
+
+test "audit distinguishes two agreeing references from three different pages" {
+    provide { XML } {
+        let source = "<p>text</p>"
+        let .Some(doc) = reference(source) else { assert false; return }
+        let sax = XML.push(source, source.len().to_i32())
+        assert sax != 0
+        defer XML.free(sax)
+        let empty = lamina.Page {}
+        let third = lamina.Page { password: true }
+        assert agreement(doc, doc, sax) == "all"
+        assert agreement(empty, doc, sax) == "dom_sax"
+        assert agreement(doc, empty, sax) == "lamina_sax"
+        assert agreement(empty, empty, sax) == "lamina_dom"
+        assert agreement(empty, third, sax) == "all_differ"
+    }
+}
+
+test "diagnostics keep documented Lamina rejections separate" {
+    provide { XML } {
+        assert audit("") == "lamina_rejected"
+        assert audit("<div>".repeat(129)) == "lamina_rejected"
+        assert audit("<div id=content><a href='/x?a=1&amp;b=2'>go</a></div>") == "all"
+    }
+}

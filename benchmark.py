@@ -5,6 +5,7 @@ import re
 import sys
 from html import unescape
 from html.entities import html5, name2codepoint
+from itertools import permutations
 from pathlib import Path
 import random
 from statistics import median
@@ -34,6 +35,78 @@ def fixtures():
             yield f"{kind}-{size}", PRE + body + END
 
 
+def mixed_form():
+    """Synthetic workshop signup page with a selected form and unrelated markup."""
+    sessions = [
+        ("Intro to letterpress", "Set a short line of type in the print room."),
+        ("Japanese bookbinding", "Fold paper and sew a simple four-hole binding."),
+        ("Concert poster design", "Bring an idea for a headline and choose two inks."),
+        ("Photograms", "Arrange small objects over light-sensitive paper."),
+        ("Café sketchbook", "Meet in the courtyard for a short drawing walk."),
+        ("Papermaking", "Form a sheet of paper on a screen and press it dry."),
+        ("Linocut", "Make a two-layer image using a hand-carved block."),
+        ("Textile repair", "Choose a patch and learn three visible mending stitches."),
+        ("Collage", "Build an illustration from the studio’s paper offcuts."),
+        ("Open studio", "Reserve time to finish a project with an instructor."),
+    ]
+    choices = []
+    for i, (title, description) in enumerate(sessions, 1):
+        choices.append(f"""
+        <li class="session available" data-slot="{i}" data-location="room-{i % 3 + 1}">
+          <label for="session-{i}">
+            <input id="session-{i}" class="choice" type="checkbox" name="sessions"
+                   value="{i}" aria-describedby="description-{i}">
+            <strong>{title}</strong>
+          </label>
+          <p id="description-{i}">{description}
+            <a class="detail" data-index="{i}" href="/workshop?id={i}&amp;lang=en"
+               title="Equipment &amp; supplies">What to bring</a>
+          </p>
+        </li>""")
+    return PRE + """
+    <header class="masthead">
+      <img src="/images/brand.svg" alt="Workshop house">
+      <nav><a href="/schedule">Calendar</a><a href="/faq">Questions</a></nav>
+      <p>Spring programme</p>
+    </header>
+    <!-- Layout and fallback links outside the selected area -->
+    <style>.session { padding: 1em; }</style>
+    <script>const language = 'en';</script>
+    <div id="content" class="registration" lang="en" data-season="spring">
+      <h1>Weekend workshops</h1>
+      <p>Pick one or more sessions. We supply the tools, paper &amp; ink.
+      If you are new to the studio, arrive ten minutes early to meet the
+      instructor and find your workbench. Leave time between sessions for
+      cleaning up and returning shared tools. The ground-floor entrance is
+      on the courtyard side. Signs in English and 日本語 mark the rooms.</p>
+      <div id="nav" class="sidebar"><a href="/staff">Staff</a><img src="/staff.png"></div>
+      <form method="post" action="/booking" id="signup" autocomplete="off">
+        <fieldset><legend>Choose sessions</legend><ol>""" + "".join(choices) + """
+        </ol></fieldset>
+        <!-- The first image is a placeholder for the full illustration. -->
+        <img src="/images/map.png" alt="Studio map" width="320" height="180">
+        <fieldset class="account">
+          <legend>Confirm your booking</legend>
+          <label for="name">Name</label>
+          <input id="name" name="attendee" type="text" required maxlength="80">
+          <label for="access">Access word</label>
+          <input id="access" name="Pass1" type="password" required autocomplete="off">
+          <label for="confirm">Confirm access word</label>
+          <input id="confirm" name="confirmation" type="password" required autocomplete="off">
+          <img alt="Verification" width="144" height="60"
+               src="/CaptchaSecurityImages?size=144&amp;theme=light">
+          <label for="code">Code</label>
+          <input id="code" name="security_code" type="text" inputmode="numeric" required>
+        </fieldset>
+        <p>Read the <a href="/policy#changes">change policy</a> before booking.</p>
+        <button type="submit" class="primary">Reserve</button>
+      </form>
+      <noscript>Use the <a href="/plain">plain form</a>.</noscript>
+    </div>
+    <footer><a href="/contact">Contact</a><a href="/about">About</a></footer>
+    """ + END
+
+
 def variants(total, literal=False):
     rng = random.Random(418)
     blocks = list(ROWS.values()) + [
@@ -48,6 +121,16 @@ def variants(total, literal=False):
     for n in range(total):
         rows = [rng.choice(blocks).format(index) for index in range(rng.randint(1, 28))]
         yield f"variant-{n:03}", PRE + "\n".join(rows) + END
+
+
+def paired_results(output, rounds, loops):
+    """Report each time independently. Pair elapsed times within a round for ratios."""
+    samples = [list(map(int, row.split())) for row in output.splitlines()]
+    if not samples or len(samples) != rounds or any(len(row) != 3 or min(row) <= 0 for row in samples):
+        raise RuntimeError("Expected three positive elapsed times in each benchmark round")
+    times = [median(column) / loops / 1000 for column in zip(*samples)]
+    ratios = [median(row[i] / row[0] for row in samples) for i in (1, 2)]
+    return (*times, *ratios)
 
 
 def measure(binary, cases, rounds, compare_only=False):
@@ -68,11 +151,9 @@ def measure(binary, cases, rounds, compare_only=False):
                     print(name, run.returncode, run.stdout, run.stderr)
                 continue
             if rounds:
-                times = [list(map(int, row.split())) for row in run.stdout.splitlines()]
-                assert len(times) == rounds
-                own, dom, sax = (median(values) / loops for values in zip(*times))
-                print(f"{name:<15} {size:>9} {loops:>5} {own/1000:10.2f} {dom/1000:10.2f} "
-                      f"{sax/1000:10.2f} {dom/own:7.2f} {sax/own:7.2f}", flush=True)
+                own, dom, sax, dom_ratio, sax_ratio = paired_results(run.stdout, rounds, loops)
+                print(f"{name:<15} {size:>9} {loops:>5} {own:10.2f} {dom:10.2f} "
+                      f"{sax:10.2f} {dom_ratio:7.2f} {sax_ratio:7.2f}", flush=True)
     if failed and not compare_only:
         raise SystemExit(f"{len(failed)} results did not agree")
     return len(failed)
@@ -98,8 +179,8 @@ def peak_memory(binary):
                 continue
             size = file.write_bytes(html.encode())
             peaks = {"--lamina": [], "--xml": [], "--sax": []}
-            for repeat in range(6):
-                for flag in reversed(peaks) if repeat % 2 else peaks:
+            for order in permutations(peaks):
+                for flag in order:
                     result = subprocess.run([*timer, binary, flag, file], check=True,
                                             env={**os.environ, "LC_ALL": "C"},
                                             capture_output=True, timeout=30)
@@ -123,6 +204,17 @@ def audit(binary):
     from collections import Counter, defaultdict
     from malformed import cases
 
+    columns = {
+        "all": "All",
+        "dom_sax": "DOM+SAX",
+        "lamina_dom": "L+DOM",
+        "lamina_sax": "L+SAX",
+        "all_differ": "Distinct",
+        "lamina_rejected": "L reject",
+        "dom_rejected": "DOM fail",
+        "sax_rejected": "SAX fail",
+        "both_refs_rejected": "Refs fail",
+    }
     scores = defaultdict(Counter)
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / "markup"
@@ -130,15 +222,41 @@ def audit(binary):
             path.write_bytes(html.encode())
             got = subprocess.run([binary, "--audit", path], capture_output=True,
                                  timeout=5, check=True, text=True).stdout
-            if got not in ("both", "tree", "push", "neither", "rejected"):
-                raise RuntimeError(f"Unknown result for {family}")
+            if got not in columns:
+                raise RuntimeError(f"Unknown result for {family}: {got!r}")
             scores[family][got] += 1
-    print("Recovery cases, by matching reference (diagnostic only)")
+    print("Recovery diagnostics only. Pair labels mean exactly those two readers agreed.")
+    print("L = Lamina. Distinct = three different outputs. L reject skips both references.")
+    print(f"{'Family':<22}" + "".join(f"{label:>10}" for label in columns.values()))
     total = sum(scores.values(), Counter())
     for name, result in [*scores.items(), ("total", total)]:
-        print(f"{name:<22} both {result['both']:4}   DOM only {result['tree']:4}   "
-              f"SAX only {result['push']:4}   neither {result['neither']:4}   "
-              f"Lamina rejected {result['rejected']:4}")
+        print(f"{name:<22}" + "".join(f"{result[key]:10}" for key in columns))
+    failures = total["dom_rejected"] + total["sax_rejected"] + total["both_refs_rejected"]
+    print(f"{total.total()} cases. Lamina rejected {total['lamina_rejected']}. "
+          f"Reference failures in {failures}. DOM and SAX agreed on "
+          f"{total['all'] + total['dom_sax']}, disagreed on "
+          f"{total['lamina_dom'] + total['lamina_sax'] + total['all_differ']}.")
+
+
+def verify_read_references(binary, file, names):
+    # Sentinels keep tabs and newlines inside each trimmed field. Explicit
+    # source markers and byte lengths check order and field boundaries too.
+    batch = 125
+    for start in range(0, len(names), batch):
+        chunk = names[start:start + batch]
+        file.write_text("".join(f'<a href="x&{name}z">x&{name}z</a>' for name in chunk),
+                        encoding="utf-8")
+        expected = bytearray()
+        for name in chunk:
+            value = f"x{html5[name]}z".encode()
+            for source in (b"H", b"T"):
+                expected.extend(source + str(len(value)).encode() + b":" + value)
+        got = subprocess.run([binary, "--read", file], capture_output=True, check=True, timeout=30)
+        if got.stdout != expected:
+            raise RuntimeError(f"Reader differs from Python for {chunk[0]} through {chunk[-1]}")
+    pairs = sum(len(html5[name]) == 2 for name in names)
+    print(f"Lamina read matched Python for {len(names)} names, including {pairs} two-scalar "
+          f"values, in both hrefs and text.")
 
 
 def verify_references(binary):
@@ -157,6 +275,7 @@ def verify_references(binary):
         got = subprocess.run([binary, "--decode", file], capture_output=True, check=True, timeout=30)
         if got.stdout != unescape(numeric).encode():
             raise RuntimeError("Legacy numeric references differed from Python")
+        verify_read_references(binary, file, names)
     print(f"{len(names)} complete named and 64 legacy numeric references matched Python.")
     # Older libxml2 releases use the historical HTML 4 angle brackets.
     # Require the shared set to agree and report the two version-sensitive
@@ -173,26 +292,36 @@ def verify_references(binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--rounds", default=12, type=int)
-    parser.add_argument("--malformed", action="store_true", help="compare recovery across malformed families")
+    parser.add_argument("--rounds", default=12, type=int,
+                        help="timed rounds per input, in blocks of six (0 checks agreement only)")
+    parser.add_argument("--audit", "--malformed", action="store_true",
+                        help="report agreement and rejection across malformed input families")
     parser.add_argument("--variants", default=256, type=int)
     parser.add_argument("--memory", action="store_true", help="compare peak RSS for the four largest examples")
     parser.add_argument("--literal", type=int, default=0,
                         help="report differences with an unescaped less-than sign")
     args = parser.parse_args()
-    if args.rounds < 0 or args.rounds > 100 or min(args.variants, args.literal) < 0:
-        parser.error("Use 0–100 rounds and nonnegative layout counts")
+    if not 0 <= args.rounds <= 96 or args.rounds % 6 or min(args.variants, args.literal) < 0:
+        parser.error("Use a multiple of six from 0 to 96 rounds and nonnegative layout counts")
     if args.literal:
         differences = measure(args.binary, variants(args.literal, literal=True), 0, compare_only=True)
         print(f"Literal comparison operator in the generator. {differences}/{args.literal} results differ.")
     verify_references(args.binary)
-    if args.malformed:
+    if args.audit:
         audit(args.binary)
-    measure(args.binary, chunk_edges(), 0)
-    print("64 KiB boundary cases matched.")
+    edges = list(chunk_edges())
+    measure(args.binary, edges, 0)
+    print(f"{len(edges)} cases at the 64 KiB chunk boundary matched.")
     measure(args.binary, variants(args.variants), 0)
     print(f"{args.variants} independent layouts matched.")
-    print("Workload            bytes loops  Lamina µs     DOM µs     SAX µs   DOM/L   SAX/L")
+    if args.rounds:
+        print(f"Scaling set. {args.rounds} rounds. Median times and median paired ratios.")
+        print("Workload            bytes loops  Lamina µs     DOM µs     SAX µs   DOM/L   SAX/L")
     measure(args.binary, fixtures(), args.rounds)
+    print("24 scaling fixtures matched. Mixed form measured separately." if args.rounds
+          else "24 scaling fixtures matched.")
+    measure(args.binary, [("mixed-form", mixed_form())], args.rounds)
+    if not args.rounds:
+        print("Mixed form matched.")
     if args.memory:
         peak_memory(args.binary)

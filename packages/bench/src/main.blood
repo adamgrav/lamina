@@ -1,7 +1,8 @@
 namespace bench
 
 // Reference extraction using libxml2's HTML document and XML reader.
-// Both paths own the same output fields and leave URL handling to callers.
+// Both libxml2 paths borrow the same UTF-8 bytes for the call and own
+// their output fields. No temporary copy of the input is needed.
 pub shareable extern service XML {
     fn push(@ptr data: [u8], length: i32) -> u64 = "lamina_sax";
     fn free(result: u64) = "lamina_free";
@@ -39,7 +40,7 @@ fn contains_fold(src: str, needle: str) -> bool {
 fn reference(raw: str) -> Option<lamina.Page> needs { XML } {
     if raw.is_empty() || raw.len() > 4194304 { return .None }
     // RECOVER, NOERROR, NOWARNING, NONET. UTF-8 only.
-    let doc = XML.parse(std.bytes.of_str(raw), raw.len().to_i32(), 0, c"UTF-8", 2145)
+    let doc = XML.parse(raw, raw.len().to_i32(), 0, c"UTF-8", 2145)
     if doc == 0 { return .None }
     defer XML.destroy(doc)
     let r = XML.walk(doc)
@@ -118,10 +119,7 @@ fn extract(raw: str) -> Option<lamina.Page> from {} {
     })
 }
 
-fn streamed_difference(raw: str, expected: lamina.Page) -> str needs { XML } {
-    let output = XML.push(std.bytes.of_str(raw), raw.len().to_i32())
-    if output == 0 { return "SAX rejected input" }
-    defer XML.free(output)
+fn streamed_difference(output: u64, expected: lamina.Page) -> str needs { XML } {
     let flags = XML.flags(output)
     if expected.password != (flags & 1 != 0) || expected.code != (flags & 2 != 0) { return "SAX inputs" }
     if expected.image != (XML.image(output) ?? "") { return "SAX image" }
@@ -139,7 +137,7 @@ fn streamed_difference(raw: str, expected: lamina.Page) -> str needs { XML } {
 // only in the untimed comparison above.
 fn fields(raw: str, backend: u64) -> Option<u64> needs { XML } {
     if backend == 2 {
-        let output = XML.push(std.bytes.of_str(raw), raw.len().to_i32())
+        let output = XML.push(raw, raw.len().to_i32())
         if output == 0 { return .None }
         defer XML.free(output)
         return .Some(XML.count(output) + XML.image_length(output))
@@ -154,7 +152,49 @@ fn verify(raw: str) -> str needs { XML } {
     let .Some(b) = reference(raw) else { return "rejected by XML" }
     let document = difference(a, b)
     if !document.is_empty() { return document }
-    streamed_difference(raw, a)
+    let output = XML.push(raw, raw.len().to_i32())
+    if output == 0 { return "SAX rejected input" }
+    defer XML.free(output)
+    streamed_difference(output, a)
+}
+
+// Classify equal output fields without assigning correctness to any parser.
+// If neither reference matches Lamina, compare the two references directly.
+fn agreement(page: lamina.Page, dom: lamina.Page, sax: u64) -> str needs { XML } {
+    let tree = difference(page, dom).is_empty()
+    let push = streamed_difference(sax, page).is_empty()
+    if tree && push { return "all" }
+    if tree { return "lamina_dom" }
+    if push { return "lamina_sax" }
+    if streamed_difference(sax, dom).is_empty() { "dom_sax" } else { "all_differ" }
+}
+
+fn audit(raw: str) -> str needs { XML } {
+    let .Some(page) = extract(raw) else { return "lamina_rejected" }
+    let tree = reference(raw)
+    let output = XML.push(raw, raw.len().to_i32())
+    if output == 0 {
+        return if tree.is_none() { "both_refs_rejected" } else { "sax_rejected" }
+    }
+    defer XML.free(output)
+    let .Some(dom) = tree else { return "dom_rejected" }
+    agreement(page, dom, output)
+}
+
+// Keep tabs, newlines and multi-scalar references intact in comparison data.
+fn write_items(raw: str) -> u8 needs { std.sys.Stdio } {
+    let .Some(page) = lamina.read(raw) else { return 2 }
+    for item in page.items {
+        let marker = if item.source == .Href { "H" } else { "T" }
+        std.sys.Stdio.write_out("$marker${item.value.len()}:${item.value}") ?? return 1
+    }
+    0
+}
+
+// In each block of six, each implementation appears twice in each position.
+fn backend_at(round: u64, position: u64) -> u64 {
+    let step: u64 = if round % 6 < 3 { 1 } else { 2 }
+    (round % 3 + position * step) % 3
 }
 
 fn sample(raw: str, count: u64, backend: u64) -> (u64, u64) needs { XML, std.sys.Clock } {
@@ -173,15 +213,13 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, XM
         std.sys.Stdio.write_out(lamina.decode(data)) ?? return 1
         return 0
     }
+    if args.len() == 2 && args[0] == "--read" {
+        return write_items(std.sys.Fs.read_text(args[1]) ?? return 1)
+    }
     // Recovery semantics are deliberately measured outside the timing set.
     if args.len() == 2 && args[0] == "--audit" {
         let data = std.sys.Fs.read_text(args[1]) ?? return 1
-        let stats = if extract(data) is .Some(page) {
-            let tree = if reference(data) is .Some(doc) { difference(page, doc).is_empty() } else { false }
-            let push = streamed_difference(data, page).is_empty()
-            if tree && push { "both" } else if tree { "tree" } else if push { "push" } else { "neither" }
-        } else { "rejected" }
-        std.sys.Stdio.write_out(stats) ?? return 1
+        std.sys.Stdio.write_out(audit(data)) ?? return 1
         return 0
     }
     // Start clean for a process-wide high-water mark. The driver
@@ -197,7 +235,7 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, XM
     let raw = std.sys.Fs.read_text(args[0]) ?? return 1
     let count = std.num.parse_u64(args[1]) ?? return 1
     let rounds = std.num.parse_u64(args[2]) ?? return 1
-    if count > 10000 || rounds > 100 { return 1 }
+    if count == 0 || count > 10000 || rounds > 100 { return 1 }
     let mismatch = verify(raw)
     if !mismatch.is_empty() {
         std.sys.Stdio.write_out("Mismatch in $mismatch\n") ?? ()
@@ -207,11 +245,9 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, XM
     // sees each position twice, both before and after each other backend.
     let times = Vec.filled<u64>(3, 0)
     for round in 0..rounds {
-        let start = round % 3
-        let step: u64 = if round % 6 < 3 { 1 } else { 2 }
         let prior: u64 = 0
         for position in 0..3 {
-            let backend = (start + position * step) % 3
+            let backend = backend_at(round, position)
             let (elapsed, checksum) = sample(raw, count, backend)
             if elapsed == 0 || (position > 0 && checksum != prior) { return 3 }
             times[backend] = elapsed
