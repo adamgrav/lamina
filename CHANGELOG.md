@@ -1,6 +1,6 @@
 # Lamina changes
 
-## Unreleased
+## 0.1.1
 
 - A selected table cell, row, row group, caption or column group now
   stops at the next sibling even when an end tag is omitted. This keeps
@@ -10,7 +10,6 @@
 - A new `dt` or `dd` ends the previous term or description in a description
   list, even if its end tag was omitted. A selection stops at its sibling
   and a long list now uses the same depth as its fully closed equivalent.
-  This change is on the development branch only.
 
 ## 0.1.0
 

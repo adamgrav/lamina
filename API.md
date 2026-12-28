@@ -1,7 +1,6 @@
 # Lamina API
 
-This copy describes the development branch. Changes after v0.1.0 are
-identified below.
+Version 0.1.1 keeps the three functions and output types from 0.1.0.
 
 All three functions take a Blood `str`. The caller supplies valid UTF-8.
 The result owns its strings and has no lifetime dependency on the input.
@@ -100,13 +99,13 @@ For paragraphs and lists, Lamina implements a small subset of the HTML
   An explicit `</li>` uses list item
   scope instead. A nested `ul` or `ol` shields the outer item from that
   end tag. A `menu` does not.
-- **After v0.1.0**, a new `dt` or `dd` ends a preceding term or description
+- **New in v0.1.1**, a new `dt` or `dd` ends a preceding term or description
   in the same list. For `<dl><dt>Depth<dd id=d>15 m<dt>Time<dd>06:30</dl>`,
   selecting `d` returns just `15 m`. A nested `dl` shields the outer entry
   from new terms. Explicit `</dt>` and `</dd>` close a matching element
   in ordinary element scope. See the [description-list tests](packages/lamina/src/term_tests.blood)
   and the [HTML rules for terms](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dt-element).
-- **After v0.1.0**, selecting `x` in
+- **New in v0.1.1**, selecting `x` in
   `<table><tr><th id=x>Port<td>17<tr><td>Bay</table>` returns only
   `Port`. A new cell ends the last cell, a new row also ends the
   previous row, and a new row group ends the preceding group. A row
