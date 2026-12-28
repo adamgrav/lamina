@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A selected table cell, row, row group, caption or column group now
+  stops at the next sibling even when an end tag is omitted. This keeps
+  adjacent links and form fields separate. Nested tables stay inside
+  the enclosing selection.
+
 - A new `dt` or `dd` ends the previous term or description in a description
   list, even if its end tag was omitted. A selection stops at its sibling
   and a long list now uses the same depth as its fully closed equivalent.

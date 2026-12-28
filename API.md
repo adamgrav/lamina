@@ -85,7 +85,7 @@ returns `A`, `B`, `C` and `D`. The inner list stays inside the first item.
 If you skip the first item instead, only `E` remains. A new sibling can
 neither add a link nor set a flag on a completed selection.
 
-Lamina implements a small subset of the HTML
+For paragraphs and lists, Lamina implements a small subset of the HTML
 [in-body rules](https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody).
 
 - A new `p` or block start such as `div`, `h2`, `hr` or `ul` closes the
@@ -106,6 +106,15 @@ Lamina implements a small subset of the HTML
   from new terms. Explicit `</dt>` and `</dd>` close a matching element
   in ordinary element scope. See the [description-list tests](packages/lamina/src/term_tests.blood)
   and the [HTML rules for terms](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dt-element).
+- **After v0.1.0**, selecting `x` in
+  `<table><tr><th id=x>Port<td>17<tr><td>Bay</table>` returns only
+  `Port`. A new cell ends the last cell, a new row also ends the
+  previous row, and a new row group ends the preceding group. A row
+  or a row group can also end a caption or column group. An inner table
+  has its own boundaries. See the [examples](packages/lamina/src/table_tests.blood)
+  and the [HTML table model](https://html.spec.whatwg.org/multipage/tables.html).
+  The reader does not insert missing elements or move stray text out
+  of tables.
 
 These rules apply before reading the new element’s attributes or checking
 its depth. They end the selected or skipped descendants that are popped.
