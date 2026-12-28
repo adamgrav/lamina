@@ -1,4 +1,7 @@
-# Lamina 0.1.0 API
+# Lamina API
+
+This copy describes the development branch. Changes after v0.1.0 are
+identified below.
 
 All three functions take a Blood `str`. The caller supplies valid UTF-8.
 The result owns its strings and has no lifetime dependency on the input.
@@ -31,6 +34,11 @@ It preserves interior spacing, duplicate links and relative paths. For
 `A <a href='/b'>new <b>book</b></a>!`, the items in order are
 `.Text "A"`, `.Href "/b"`, `.Text "new"`, `.Text "book"` and `.Text "!"`.
 No separators are inserted. Adjacent runs can lose whitespace at the edges.
+A destination can be followed by zero, one or several runs from the anchor.
+The closing tag leaves no item. For example, an image link followed by a
+timestamp has a destination and then the timestamp. The timestamp is outside
+the anchor. If a template gives each anchor a distinct id, select the anchor
+itself and check `matched` and the leading `.Href` first.
 
 The reader decodes attributes before matching. The first occurrence of
 an attribute wins even when empty. Image sources, ids and input names keep
@@ -69,7 +77,7 @@ retained fields from the page. To require that subtree, check
 `page.matched` before using its fields. It stays false for a missing id,
 an empty `content_id` or `lamina.read`.
 
-## Omitted paragraph and list-item ends
+## Omitted end tags
 
 For `<p id=post>one<p>two`, selecting `post` returns just `one`. For
 `<ul><li id=post>A<ul><li>B<li>C</ul>D<li>E</ul>`, the same selection
@@ -92,10 +100,17 @@ Lamina implements a small subset of the HTML
   An explicit `</li>` uses list item
   scope instead. A nested `ul` or `ol` shields the outer item from that
   end tag. A `menu` does not.
-- Both rules operate before reading the new element’s attributes or
-  checking its depth. They end every selected or skipped descendant
-  that is popped. They leave an enclosing selection or exclusion intact.
-  Suppressed `noscript` contents also shield both scopes.
+- **After v0.1.0**, a new `dt` or `dd` ends a preceding term or description
+  in the same list. For `<dl><dt>Depth<dd id=d>15 m<dt>Time<dd>06:30</dl>`,
+  selecting `d` returns just `15 m`. A nested `dl` shields the outer entry
+  from new terms. Explicit `</dt>` and `</dd>` close a matching element
+  in ordinary element scope. See the [description-list tests](packages/lamina/src/term_tests.blood)
+  and the [HTML rules for terms](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dt-element).
+
+These rules apply before reading the new element’s attributes or checking
+its depth. They end the selected or skipped descendants that are popped.
+An enclosing selection or exclusion remains active. Suppressed `noscript`
+contents cannot close a term, list item or paragraph outside them.
 
 Other optional ends, formatting reconstruction and browser tree
 construction remain outside this reader. The

@@ -19,6 +19,7 @@ into fixtures or logs.
   paragraph depth to restore when popping it. Apply sibling boundaries
   before reading the next id or enforcing depth. Test both a selected and
   a skipped subtree, plus their ancestors, in `omitted_tests.blood`.
+  Cover omitted description-list ends in `term_tests.blood`.
   Compare names with ASCII case folding even for custom elements.
   `model.blood` defines the spans and public types. Only the collected
   fields need to outlive the input.

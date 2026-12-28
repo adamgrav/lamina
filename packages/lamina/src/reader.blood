@@ -3,7 +3,7 @@ namespace lamina
 // Only a few HTML elements affect the reader. Group them by name length
 // so ordinary tags need at most a handful of comparisons.
 @derive(Copy, Eq)
-priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void, Paragraph, ListItem }
+priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void, Paragraph, ListItem, Description }
 
 priv fn same_tag(name: str, expected: str) -> bool {
     std.text.eq_ignore_ascii_case(name, expected)
@@ -11,6 +11,10 @@ priv fn same_tag(name: str, expected: str) -> bool {
 
 priv fn Element.is_void(kind: Element) -> bool {
     kind == .Void || kind == .Input || kind == .Image
+}
+
+priv fn is_description(name: str) -> bool {
+    same_tag(name, "dt") || same_tag(name, "dd")
 }
 
 priv fn element(name: str) -> Element {
@@ -22,6 +26,7 @@ priv fn element(name: str) -> Element {
         }
         2 => if same_tag(name, "br") || same_tag(name, "hr") { .Void }
             else if same_tag(name, "li") { .ListItem }
+            else if is_description(name) { .Description }
             else { .Normal }
         3 => if same_tag(name, "img") { .Image }
             else if same_tag(name, "nav") { .Ignored }
@@ -95,7 +100,7 @@ priv fn shields_paragraph(name: str) -> bool {
     scope_boundary(name) || same_tag(name, "button")
 }
 
-// On a new list item, stop at a nested container or other special
+// On a new li, dt or dd, stop at a nested container or other special
 // element. A div, address or paragraph inside the prior item can be
 // left unclosed. Only elements that can appear on our stack matter.
 priv fn item_boundary(name: str) -> bool {
@@ -114,11 +119,17 @@ priv fn item_boundary(name: str) -> bool {
     }
 }
 
-priv fn before_item(html: str, stack: [Opened]) -> u64 {
+// A li closes only another li. A term or a description can close either
+// sibling. A nested list blocks both searches.
+priv fn before_item(html: str, stack: [Opened], description: bool) -> u64 {
     let i = stack.len()
     while i > 0 {
         let name = stack[i - 1].name.text(html)
-        if same_tag(name, "li") { return i - 1 }
+        if name.len() == 2 {
+            if description {
+                if is_description(name) { return i - 1 }
+            } else if same_tag(name, "li") { return i - 1 }
+        }
         if item_boundary(name) { break }
         i -= 1
     }
@@ -130,11 +141,13 @@ priv fn before_item(html: str, stack: [Opened]) -> u64 {
 priv fn closing_depth(html: str, stack: [Opened], name: str, paragraph: u64) -> u64 {
     if name.len() == 1 && (name.byte(0) == 'p' || name.byte(0) == 'P') { return paragraph }
     let item = name.len() == 2 && same_tag(name, "li")
+    let scoped = item || (name.len() == 2 && is_description(name))
     let i = stack.len()
     while i > 0 {
         let open = stack[i - 1].name.text(html)
         if same_tag(open, name) { return i }
-        if item && (same_tag(open, "ol") || same_tag(open, "ul") || scope_boundary(open)) { return 0 }
+        if scoped && scope_boundary(open) { return 0 }
+        if item && (same_tag(open, "ol") || same_tag(open, "ul")) { return 0 }
         i -= 1
     }
     0
@@ -158,7 +171,7 @@ pub fn read(html: str) -> Option<Page> from {} {
 }
 
 /// Stop after the first visible matching subtree, including when a new
-/// start tag closes a paragraph or list item. With no match, return
+/// start tag closes a paragraph, list item, term or description. If no id matches, return
 /// fields from the whole visible page. Return None for empty input, more
 /// than 4 MiB of UTF-8 bytes, or over 128 open elements while scanning.
 pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
@@ -199,7 +212,9 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                 } else {
                     // End the previous scope before reading any fields or testing
                     // the depth limit for its sibling, including void elements.
-                    let keep = if kind == .ListItem { before_item(html, stack) } else { stack.len() }
+                    let keep = if kind == .ListItem || kind == .Description {
+                        before_item(html, stack, kind == .Description)
+                    } else { stack.len() }
                     if paragraph != 0 && (kind == .Paragraph || (name.len() > 1 && ends_paragraph(name))) {
                         keep = std.num.min(keep, paragraph - 1)
                     }

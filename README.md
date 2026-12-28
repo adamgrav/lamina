@@ -1,5 +1,8 @@
 # Lamina
 
+The Git installation below uses the v0.1.0 tag. This development checkout
+also contains [unreleased changes](CHANGELOG.md#unreleased).
+
 Extract text, links and form fields from HTML in pure Blood. Choose an
 element by id, skip a subtree and get the remaining fields in source order.
 The reader uses only the standard library, needs no host capabilities and
@@ -93,7 +96,7 @@ the original spacing.
 
 Document readers accept up to 4 MiB of UTF-8 and 128 simultaneous open
 elements. The [API reference](API.md) describes the exact limits and
-[handling of omitted tags](API.md#omitted-paragraph-and-list-item-ends).
+[handling of omitted tags](API.md#omitted-end-tags).
 Lamina does limited error recovery. It does not construct a browser DOM,
 render CSS, run scripts, resolve relative paths or sanitize HTML.
 Treat the output as untrusted.

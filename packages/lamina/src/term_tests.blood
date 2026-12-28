@@ -1,0 +1,69 @@
+namespace lamina.tests
+
+priv fn pick_term(raw: str) -> lamina.Page {
+    lamina.select(raw, lamina.Selectors {
+        content_id: "focus", skip_id: "omit", code_name: "gate", preferred_image: "cover"
+    }) ?? lamina.Page {}
+}
+
+priv fn sole_term(page: lamina.Page) {
+    assert page.matched && page.items.len() == 1
+    assert page.items[0].source == .Text && page.items[0].value == "kept"
+    assert !page.code && !page.password && page.image.is_empty()
+}
+
+test "terms and descriptions implicitly close either kind of sibling" {
+    for old in ["dt", "dd", "Dt", "dD"] {
+        for next in ["dt", "dd", "DT", "Dd"] {
+            sole_term(pick_term("<dl><${old} id=focus>kept<${next}><input type=password name=gate><a href=x>next</a><img src=cover></dl>"))
+            sole_term(pick_term("<dl><${old}><span id=focus>kept<${next}>next</dl>"))
+            sole_term(pick_term("<dl><${old} id=omit>hidden<${next} id=focus>kept<dd>next</dl>"))
+        }
+    }
+}
+
+test "nested groups do not end their enclosing description" {
+    let html = "<dl><dt>outer<dd id=focus>one<dl><dt>A<dt>B<dd>C<dd id=omit>hidden</dl>two<dt>outside</dl>"
+    let page = pick_term(html)
+    assert page.matched && page.items.len() == 5
+    assert page.items[0].value == "one" && page.items[1].value == "A"
+    assert page.items[2].value == "B" && page.items[3].value == "C" && page.items[4].value == "two"
+    sole_term(pick_term("<dl><dd id=omit><dl><dt id=focus>inner<dd>no</dl><dt id=focus>kept</dl>"))
+}
+
+test "definition boundaries respect both special elements and paragraph scope" {
+    for tag in ["address", "div", "p", "span", "em", "dialog"] {
+        sole_term(pick_term("<dl><dd id=focus><${tag}>kept<dt>outside</dl>"))
+    }
+    for tag in ["ul", "ol", "dl", "section", "li", "button", "details"] {
+        let page = pick_term("<dl><dd id=focus>before<${tag}><dt>inside</dt></${tag}>after<dd>outside</dl>")
+        assert page.matched && page.items.len() == 3
+        assert page.items[1].value == "inside" && page.items[2].value == "after"
+    }
+    sole_term(pick_term("<dl><dd><p id=focus>kept<dd>outside"))
+    sole_term(pick_term("<dl><dt id=focus>kept<noscript><dd>hidden</noscript><dd>outside"))
+}
+
+test "out of scope term end tags cannot truncate a selected description" {
+    for tag in ["table", "td", "th", "object", "template", "select"] {
+        let page = pick_term("<dl><dd id=focus>one<${tag}></dd>two</${tag}>three<dd>outside")
+        assert page.matched && page.items.len() == 3 && page.items[2].value == "three"
+    }
+    sole_term(pick_term("<dl><dd id=focus><dl><dt>kept</dd>outside"))
+}
+
+test "hundreds of terms with omitted ends use constant nesting" {
+    let html = "<dl>"
+    for _ in 0..500 { html.push("<dt>term<dd>first<dd>second") }
+    html.push("</dl>")
+    let page = lamina.read(html) ?? lamina.Page {}
+    assert page.items.len() == 1500
+    assert page.items[1499].value == "second"
+}
+
+test "an implicit term close precedes the depth check for its sibling" {
+    let prefix = ""
+    for _ in 0..126 { prefix.push("<span>") }
+    sole_term(pick_term("$prefix<dl><dt>first<dd id=focus>kept<dt>outside"))
+    assert lamina.read("$prefix<dl><dd><span>too deep") is .None
+}

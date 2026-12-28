@@ -1,5 +1,12 @@
 # Lamina changes
 
+## Unreleased
+
+- A new `dt` or `dd` ends the previous term or description in a description
+  list, even if its end tag was omitted. A selection stops at its sibling
+  and a long list now uses the same depth as its fully closed equivalent.
+  This change is on the development branch only.
+
 ## 0.1.0
 
 This is the first standalone version under the MIT license.
