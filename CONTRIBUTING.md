@@ -19,6 +19,7 @@ into fixtures or logs.
   paragraph depth to restore when popping it. Apply sibling boundaries
   before reading the next id or enforcing depth. Test both a selected and
   a skipped subtree, plus their ancestors, in `omitted_tests.blood`.
+  Cover omitted description-list ends in `term_tests.blood`.
   Compare names with ASCII case folding even for custom elements.
   `model.blood` defines the spans and public types. Only the collected
   fields need to outlive the input.
@@ -98,11 +99,11 @@ The script reads the files on disk, including edits to listed paths.
 ```sh
 nix develop .#library -c python3 -B release.py
 nix develop .#library -c python3 -B release.py --check
-(cd target && shasum -a 256 -c lamina-0.1.0.tar.gz.sha256)
+(cd target && shasum -a 256 -c lamina-0.1.1.tar.gz.sha256)
 ```
 
 On Linux, `sha256sum -c` also accepts the checksum file. The two artifacts
-are `target/lamina-0.1.0.tar.gz` and `target/lamina-0.1.0.tar.gz.sha256`.
+are `target/lamina-0.1.1.tar.gz` and `target/lamina-0.1.1.tar.gz.sha256`.
 Use the locked shell for byte-for-byte reproduction. The script sorts the
 file list and fixes tar ownership, mode, timestamps, gzip filename and
 compression level. It excludes local build products, the compiler store

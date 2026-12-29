@@ -1,0 +1,79 @@
+namespace lamina.tests
+
+priv fn table_page(html: str) -> lamina.Page {
+    lamina.select(html, lamina.Selectors {
+        content_id: "focus", skip_id: "omit", code_name: "gate", preferred_image: "cover"
+    }) ?? lamina.Page {}
+}
+
+priv fn table_value(html: str) {
+    let page = table_page(html)
+    assert page.matched && page.items.len() == 1
+    assert page.items[0].source == .Text && page.items[0].value == "kept"
+    assert !page.code && !page.password && page.image.is_empty()
+}
+
+test "cell scope ends before a sibling starts emitting fields" {
+    for old in ["td", "TH"] {
+        for next in ["TD", "th"] {
+            let spill = "<input type=password name=gate><img src=cover><a href=x>next</a>"
+            table_value("<table><tr><$old id=focus>kept<$next>$spill</table>")
+            table_value("<table><tr><$old id=omit>$spill<$next id=focus>kept</table>")
+            table_value("<table><tr><$old><p id=focus>kept<$next>outside</table>")
+        }
+    }
+}
+
+test "row and section boundaries keep descendants but stop at siblings" {
+    table_value("<table><tr id=focus><td>kept<tr><th>outside</table>")
+    table_value("<table><thead id=focus><tr><th>kept<TBODY><tr><td>outside</table>")
+    table_value("<table><tbody id=focus><tr><td>kept<tfoot><tr><td>outside</table>")
+    table_value("<table><tbody id=omit><tr><td>first<tbody id=focus><tr><td>kept</table>")
+    let all = table_page("<table><tbody id=focus><tr><th>first<td>second<tr><th>third<tfoot><tr><td>outside</table>")
+    assert all.matched && all.items.len() == 3 && all.items[2].value == "third"
+}
+
+test "a caption and column group can end before a new row" {
+    for rest in ["<col><tr><td>", "<colgroup><col><tr><td>", "<thead><tr><th>", "<tbody><tr><td>", "<tr><td>"] {
+        table_value("<table><caption id=focus>kept$rest<span>outside</span></table>")
+    }
+    let empty = table_page("<table><colgroup id=focus><col><col><tbody><tr><td>outside</table>")
+    assert empty.matched && empty.items.is_empty()
+    table_value("<table><colgroup id=omit><col><colgroup><col><tr><td id=focus>kept</table>")
+}
+
+test "a nested table cannot close the outer cell, row or section" {
+    let nested = "<table><caption>name<thead><tr><th>a<th>b<tbody><tr><td>c<td>d</table>"
+    for open in ["<tr><td id=focus>", "<tr id=focus><td>", "<tbody id=focus><tr><td>"] {
+        let page = table_page("<table>${open}1$nested<span>e</span><tbody><tr><td>outside</table>")
+        assert page.matched && page.items.len() == 7
+        assert page.items[0].value == "1" && page.items[1].value == "name" && page.items[6].value == "e"
+    }
+    table_value("<table><tr><td id=omit>$nested<b>no</b><td id=focus>kept</table>")
+}
+
+test "long tables with omitted ends cost depth per open ancestor" {
+    let html = "<table><tbody>"
+    for _ in 0..500 { html.push("<tr><td>first<td>second") }
+    html.push("</table>")
+    let page = lamina.read(html) ?? lamina.Page {}
+    assert page.items.len() == 1000 && page.items[999].value == "second"
+    let prefix = ""
+    for _ in 0..125 { prefix.push("<span>") }
+    table_value("$prefix<table><tr><td>first<th id=focus>kept<tr><td>outside</table>")
+    assert lamina.read("$prefix<table><tr><td><span>too deep") is .None
+}
+
+test "a missing navigation end tag cannot swallow cells" {
+    for start in ["<td", "<th", "<tr><td", "<tbody><tr><th", "<tfoot><tr><td"] {
+        table_value("<table><tr><td id=omit>left<nav><a href=x>ignore</a>$start id=focus>kept</table>")
+    }
+}
+
+test "cell and section closes respect table scope" {
+    for end in ["</td>", "</tr>", "</tbody>"] {
+        for wrap in ["table", "template", "noscript"] {
+            table_value("<table><tbody><tr><td id=focus><$wrap>$end</$wrap>kept<td>outside</table>")
+        }
+    }
+}

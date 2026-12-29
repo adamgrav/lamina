@@ -23,14 +23,14 @@ returns the visible fields of the whole page. An empty or oversized document,
 or excessive nesting, returns `.None`. The test uses an empty page on
 rejection so the assertion fails.
 
-**0.1.0** · Blood 0.0.25 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
+**0.1.1** · Blood 0.0.25 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
 
 ## Try it
 
 The [offline playground](packages/playground/README.md) runs the actual
 reader in WebAssembly. Edit a sample, compare the extracted fields and
 JSON, then use **Copy test** to take the generated Blood test back to your project.
-After a local build, open `target/lamina-0.1.0-playground.html`.
+After a local build, open `target/lamina-0.1.1-playground.html`.
 
 With Blood 0.0.25 and Clang installed, run `blood run article.main` at the
 source root. Alternatively, the pinned Nix shell provides Blood on Apple
@@ -53,11 +53,13 @@ text more
 
 ## Install with Git
 
-With Git on your path, add the library to a Blood 0.0.25 project and
-verify the locked build.
+Once the v0.1.1 tag is available, add the library to a Blood 0.0.25
+project and verify the locked build. To test a source archive before
+publication, use the local example above or run the installation check
+below.
 
 ```sh
-blood pkg add github:adamgrav/lamina@v0.1.0 --path packages/lamina
+blood pkg add github:adamgrav/lamina@v0.1.1 --path packages/lamina
 blood check --frozen
 ```
 
@@ -93,14 +95,14 @@ the original spacing.
 
 Document readers accept up to 4 MiB of UTF-8 and 128 simultaneous open
 elements. The [API reference](API.md) describes the exact limits and
-[handling of omitted tags](API.md#omitted-paragraph-and-list-item-ends).
+[handling of omitted tags](API.md#omitted-end-tags).
 Lamina does limited error recovery. It does not construct a browser DOM,
 render CSS, run scripts, resolve relative paths or sanitize HTML.
 Treat the output as untrusted.
 
-## Performance
+## Performance in 0.1.0
 
-On one 8,197-byte synthetic form, a release build took **13.59 µs**
+On one 8,197-byte synthetic form, Lamina 0.1.0 took **13.59 µs**
 on Apple silicon and **11.52 µs** on x86-64 Linux. A libxml2 streaming
 collector returning the same fields took 6.80× and 3.73× as long in
 paired comparisons. These numbers measure parsing a string in memory.

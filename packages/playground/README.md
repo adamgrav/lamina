@@ -19,7 +19,7 @@ nix develop .#playground -c python3 -B packages/playground/build.py
 nix develop .#playground -c python3 -B packages/playground/build.py --check
 ```
 
-Open `target/lamina-0.1.0-playground.html`. The first command builds the
+Open `target/lamina-0.1.1-playground.html`. The first command builds the
 single file. The second repeats the build and compares every byte.
 Outside Nix, set `LAMINA_WASM_CC` and `BLOOD_WASM_LD` if needed. If the
 Blood executable is installed separately from its license files, pass

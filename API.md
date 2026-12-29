@@ -1,4 +1,6 @@
-# Lamina 0.1.0 API
+# Lamina API
+
+Version 0.1.1 keeps the three functions and output types from 0.1.0.
 
 All three functions take a Blood `str`. The caller supplies valid UTF-8.
 The result owns its strings and has no lifetime dependency on the input.
@@ -31,6 +33,11 @@ It preserves interior spacing, duplicate links and relative paths. For
 `A <a href='/b'>new <b>book</b></a>!`, the items in order are
 `.Text "A"`, `.Href "/b"`, `.Text "new"`, `.Text "book"` and `.Text "!"`.
 No separators are inserted. Adjacent runs can lose whitespace at the edges.
+A destination can be followed by zero, one or several runs from the anchor.
+The closing tag leaves no item. For example, an image link followed by a
+timestamp has a destination and then the timestamp. The timestamp is outside
+the anchor. If a template gives each anchor a distinct id, select the anchor
+itself and check `matched` and the leading `.Href` first.
 
 The reader decodes attributes before matching. The first occurrence of
 an attribute wins even when empty. Image sources, ids and input names keep
@@ -69,7 +76,7 @@ retained fields from the page. To require that subtree, check
 `page.matched` before using its fields. It stays false for a missing id,
 an empty `content_id` or `lamina.read`.
 
-## Omitted paragraph and list-item ends
+## Omitted end tags
 
 For `<p id=post>one<p>two`, selecting `post` returns just `one`. For
 `<ul><li id=post>A<ul><li>B<li>C</ul>D<li>E</ul>`, the same selection
@@ -77,7 +84,7 @@ returns `A`, `B`, `C` and `D`. The inner list stays inside the first item.
 If you skip the first item instead, only `E` remains. A new sibling can
 neither add a link nor set a flag on a completed selection.
 
-Lamina implements a small subset of the HTML
+For paragraphs and lists, Lamina implements a small subset of the HTML
 [in-body rules](https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody).
 
 - A new `p` or block start such as `div`, `h2`, `hr` or `ul` closes the
@@ -92,10 +99,26 @@ Lamina implements a small subset of the HTML
   An explicit `</li>` uses list item
   scope instead. A nested `ul` or `ol` shields the outer item from that
   end tag. A `menu` does not.
-- Both rules operate before reading the new element’s attributes or
-  checking its depth. They end every selected or skipped descendant
-  that is popped. They leave an enclosing selection or exclusion intact.
-  Suppressed `noscript` contents also shield both scopes.
+- **New in v0.1.1**, a new `dt` or `dd` ends a preceding term or description
+  in the same list. For `<dl><dt>Depth<dd id=d>15 m<dt>Time<dd>06:30</dl>`,
+  selecting `d` returns just `15 m`. A nested `dl` shields the outer entry
+  from new terms. Explicit `</dt>` and `</dd>` close a matching element
+  in ordinary element scope. See the [description-list tests](packages/lamina/src/term_tests.blood)
+  and the [HTML rules for terms](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dt-element).
+- **New in v0.1.1**, selecting `x` in
+  `<table><tr><th id=x>Port<td>17<tr><td>Bay</table>` returns only
+  `Port`. A new cell ends the last cell, a new row also ends the
+  previous row, and a new row group ends the preceding group. A row
+  or a row group can also end a caption or column group. An inner table
+  has its own boundaries. See the [examples](packages/lamina/src/table_tests.blood)
+  and the [HTML table model](https://html.spec.whatwg.org/multipage/tables.html).
+  The reader does not insert missing elements or move stray text out
+  of tables.
+
+These rules apply before reading the new element’s attributes or checking
+its depth. They end the selected or skipped descendants that are popped.
+An enclosing selection or exclusion remains active. Suppressed `noscript`
+contents cannot close a term, list item or paragraph outside them.
 
 Other optional ends, formatting reconstruction and browser tree
 construction remain outside this reader. The

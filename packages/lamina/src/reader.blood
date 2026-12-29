@@ -3,14 +3,34 @@ namespace lamina
 // Only a few HTML elements affect the reader. Group them by name length
 // so ordinary tags need at most a handful of comparisons.
 @derive(Copy, Eq)
-priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void, Paragraph, ListItem }
+priv enum Element { Normal, Raw, Ignored, Link, Input, Image, Text, Void, Paragraph, ListItem, Description,
+    Cell, Row, Section, Caption, Columns, Column, Fence }
 
 priv fn same_tag(name: str, expected: str) -> bool {
     std.text.eq_ignore_ascii_case(name, expected)
 }
 
 priv fn Element.is_void(kind: Element) -> bool {
-    kind == .Void || kind == .Input || kind == .Image
+    kind == .Void || kind == .Input || kind == .Image || kind == .Column
+}
+
+// Called only for two-byte tag names. Dispatch before comparing the
+// second byte so an ordinary inline tag takes a single branch.
+priv fn short_tag(name: str) -> Element {
+    match name.byte(0) {
+        'd' | 'D' => match name.byte(1) {
+            'd' | 'D' | 't' | 'T' => .Description
+            _ => .Normal
+        }
+        't' | 'T' => match name.byte(1) {
+            'd' | 'D' | 'h' | 'H' => .Cell
+            'r' | 'R' => .Row
+            _ => .Normal
+        }
+        'l' | 'L' => if name.byte(1) == 'i' || name.byte(1) == 'I' { .ListItem } else { .Normal }
+        'b' | 'B' | 'h' | 'H' => if name.byte(1) == 'r' || name.byte(1) == 'R' { .Void } else { .Normal }
+        _ => .Normal
+    }
 }
 
 priv fn element(name: str) -> Element {
@@ -20,12 +40,11 @@ priv fn element(name: str) -> Element {
             'p' | 'P' => .Paragraph
             _ => .Normal
         }
-        2 => if same_tag(name, "br") || same_tag(name, "hr") { .Void }
-            else if same_tag(name, "li") { .ListItem }
-            else { .Normal }
+        2 => short_tag(name)
         3 => if same_tag(name, "img") { .Image }
             else if same_tag(name, "nav") { .Ignored }
-            else if same_tag(name, "col") || same_tag(name, "wbr") { .Void }
+            else if same_tag(name, "wbr") { .Void }
+            else if same_tag(name, "col") { .Column }
             else { .Normal }
         4 => if same_tag(name, "meta") || same_tag(name, "link") ||
                 same_tag(name, "base") || same_tag(name, "area") { .Void }
@@ -33,13 +52,18 @@ priv fn element(name: str) -> Element {
         5 => if same_tag(name, "input") { .Input }
             else if same_tag(name, "style") { .Raw }
             else if same_tag(name, "title") { .Text }
+            else if same_tag(name, "table") { .Fence }
+            else if same_tag(name, "thead") || same_tag(name, "tbody") || same_tag(name, "tfoot") { .Section }
             else if same_tag(name, "embed") || same_tag(name, "track") ||
                 same_tag(name, "param") { .Void }
             else { .Normal }
         6 => if same_tag(name, "script") { .Raw }
             else if same_tag(name, "source") { .Void }
             else { .Normal }
+        7 => if same_tag(name, "caption") { .Caption } else { .Normal }
         8 => if same_tag(name, "textarea") { .Text }
+            else if same_tag(name, "template") { .Fence }
+            else if same_tag(name, "colgroup") { .Columns }
             else if same_tag(name, "noscript") { .Ignored }
             else { .Normal }
         _ => .Normal
@@ -51,6 +75,7 @@ priv fn element(name: str) -> Element {
 @derive(Copy)
 priv struct Opened {
     name: Span
+    kind: Element
     outer_paragraph: u64
 }
 
@@ -95,7 +120,7 @@ priv fn shields_paragraph(name: str) -> bool {
     scope_boundary(name) || same_tag(name, "button")
 }
 
-// On a new list item, stop at a nested container or other special
+// On a new li, dt or dd, stop at a nested container or other special
 // element. A div, address or paragraph inside the prior item can be
 // left unclosed. Only elements that can appear on our stack matter.
 priv fn item_boundary(name: str) -> bool {
@@ -114,27 +139,81 @@ priv fn item_boundary(name: str) -> bool {
     }
 }
 
-priv fn before_item(html: str, stack: [Opened]) -> u64 {
+// A li closes only another li. A term or a description can close either
+// sibling. A nested list blocks both searches.
+priv fn before_item(html: str, stack: [Opened], kind: Element) -> u64 {
     let i = stack.len()
     while i > 0 {
         let name = stack[i - 1].name.text(html)
-        if same_tag(name, "li") { return i - 1 }
+        if name.len() == 2 && short_tag(name) == kind { return i - 1 }
         if item_boundary(name) { break }
         i -= 1
     }
     stack.len()
 }
 
+// Rows live within a section, cells within a row. A new section can
+// close the last row as well. A nested table owns its own boundaries.
+// No implied containers are pushed and no text nodes are relocated.
+priv fn table_start(kind: Element) -> bool {
+    kind == .Cell || kind == .Row || kind == .Section ||
+        kind == .Caption || kind == .Columns || kind == .Column
+}
+
+priv fn before_table(html: str, stack: [Opened], kind: Element) -> u64 {
+    let keep = stack.len()
+    let i = keep
+    while i > 0 {
+        i -= 1
+        let parent = stack[i].kind
+        // A missing </nav> inside a cell must not hide the next cell.
+        // Keep the separate parsing context of template and noscript.
+        if parent == .Fence || (parent == .Ignored && same_tag(stack[i].name.text(html), "noscript")) { break }
+        if parent == .Caption { return i }
+        if kind == .Column {
+            if parent == .Columns || parent == .Row || parent == .Section || parent == .Cell { break }
+            continue
+        }
+        if parent == .Columns { return i }
+        if parent == .Cell {
+            if kind == .Cell { return i }
+            keep = i
+        } else if parent == .Row {
+            if kind == .Cell { break }
+            if kind == .Row { return i }
+            keep = i
+        } else if parent == .Section {
+            if kind == .Cell || kind == .Row { break }
+            return i
+        }
+    }
+    keep
+}
+
+priv fn stops_close(open: str, kind: Element) -> bool {
+    if table_start(kind) {
+        return same_tag(open, "table") || same_tag(open, "template") || same_tag(open, "noscript")
+    }
+    if kind == .ListItem && (same_tag(open, "ol") || same_tag(open, "ul")) { return true }
+    (kind == .ListItem || kind == .Description) && scope_boundary(open)
+}
+
 // A stray </li> inside a nested ul or ol cannot close an outer item.
 // A menu stops a new li above, but is not a barrier for an explicit close.
 priv fn closing_depth(html: str, stack: [Opened], name: str, paragraph: u64) -> u64 {
     if name.len() == 1 && (name.byte(0) == 'p' || name.byte(0) == 'P') { return paragraph }
-    let item = name.len() == 2 && same_tag(name, "li")
-    let i = stack.len()
+    let n = stack.len()
+    if n == 0 { return 0 }
+    // A matched top element needs no search or scope test.
+    let top = stack[n - 1].name.text(html)
+    if same_tag(top, name) { return n }
+    let kind = element(name)
+    if stops_close(top, kind) { return 0 }
+    let i = n - 1
     while i > 0 {
         let open = stack[i - 1].name.text(html)
         if same_tag(open, name) { return i }
-        if item && (same_tag(open, "ol") || same_tag(open, "ul") || scope_boundary(open)) { return 0 }
+        if stops_close(open, kind) { return 0 }
         i -= 1
     }
     0
@@ -158,9 +237,9 @@ pub fn read(html: str) -> Option<Page> from {} {
 }
 
 /// Stop after the first visible matching subtree, including when a new
-/// start tag closes a paragraph or list item. With no match, return
-/// fields from the whole visible page. Return None for empty input, more
-/// than 4 MiB of UTF-8 bytes, or over 128 open elements while scanning.
+/// start tag closes a paragraph, list item, term, description or table part. If no id
+/// matches, return fields from the whole visible page. Return None for empty
+/// input, more than 4 MiB of UTF-8 or over 128 open elements while scanning.
 pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
     let n = html.len()
     if n == 0 || n > 4194304 {
@@ -199,7 +278,11 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                 } else {
                     // End the previous scope before reading any fields or testing
                     // the depth limit for its sibling, including void elements.
-                    let keep = if kind == .ListItem { before_item(html, stack) } else { stack.len() }
+                    let keep = if kind == .ListItem || kind == .Description {
+                        before_item(html, stack, kind)
+                    } else if table_start(kind) {
+                        before_table(html, stack, kind)
+                    } else { stack.len() }
                     if paragraph != 0 && (kind == .Paragraph || (name.len() > 1 && ends_paragraph(name))) {
                         keep = std.num.min(keep, paragraph - 1)
                     }
@@ -253,7 +336,7 @@ pub fn select(html: str, fields: Selectors) -> Option<Page> from {} {
                             pos = next
                             continue
                         }
-                        stack.push(Opened { name: tok.name, outer_paragraph: paragraph })
+                        stack.push(Opened { name: tok.name, kind, outer_paragraph: paragraph })
                         if kind == .Paragraph { paragraph = stack.len() }
                         else if paragraph != 0 && name.len() > 1 && shields_paragraph(name) { paragraph = 0 }
                         if select {
