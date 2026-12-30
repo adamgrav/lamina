@@ -1,7 +1,7 @@
 # Read a page built with Blood’s html package
 
 The [article example](article_tests.blood) uses Blood’s
-[html interpolator](https://github.com/anomalyco/blood/blob/v0.0.25/pkg/html/README.md)
+[html interpolator](https://github.com/anomalyco/blood/blob/v0.0.28/pkg/html/README.md)
 to render a title containing an ampersand and angle brackets. Lamina reads
 the article back. The output contains the original title, the decoded
 destination and the text of the link. The footer stays outside the selection.
@@ -12,7 +12,7 @@ library. This optional comparison lives in the development checkout.
 
 ## Run locally
 
-Use a checkout of [Blood v0.0.25](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/html).
+Use a checkout of [Blood v0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28/pkg/html).
 From the Lamina repository root run
 
 ```sh

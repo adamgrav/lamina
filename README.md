@@ -23,7 +23,7 @@ returns the visible fields of the whole page. An empty or oversized document,
 or excessive nesting, returns `.None`. The test uses an empty page on
 rejection so the assertion fails.
 
-**0.1.1** · Blood 0.0.25 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
+**0.1.1** · Blood 0.0.28 · [API](API.md) · [Playground](packages/playground/README.md) · [Changes](CHANGELOG.md)
 
 ## Try it
 
@@ -32,7 +32,7 @@ reader in WebAssembly. Edit a sample, compare the extracted fields and
 JSON, then use **Copy test** to take the generated Blood test back to your project.
 After a local build, open `target/lamina-0.1.1-playground.html`.
 
-With Blood 0.0.25 and Clang installed, run `blood run article.main` at the
+With Blood 0.0.28 and Clang installed, run `blood run article.main` at the
 source root. Alternatively, the pinned Nix shell provides Blood on Apple
 silicon macOS and x86-64 Linux. On macOS, install the Xcode command line
 tools for Clang.
@@ -53,7 +53,7 @@ text more
 
 ## Install with Git
 
-Once the v0.1.1 tag is available, add the library to a Blood 0.0.25
+Once the v0.1.1 tag is available, add the library to a Blood 0.0.28
 project and verify the locked build. To test a source archive before
 publication, use the local example above or run the installation check
 below.
@@ -72,7 +72,7 @@ check that the package is available locally.
 ## Use a local copy
 
 1. Copy the full [packages/lamina](packages/lamina) directory into a workspace
-   with `toolchain: "0.0.25"` and `packages/*` in its members. Keep its
+   with `toolchain: "0.0.28"` and `packages/*` in its members. Keep its
    [MIT license](packages/lamina/LICENSE),
    [data notice](packages/lamina/NOTICE.md) and the `licenses/` directory.
 2. Add `Dep { name: "lamina", caps: [] }` to your package’s `deps` list.

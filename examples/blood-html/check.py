@@ -1,4 +1,4 @@
-"""Check composition with a local copy of Blood v0.0.25's html package."""
+"""Check composition with a local copy of Blood v0.0.28's html package."""
 
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 LIB = HERE.parents[1] / "packages" / "lamina"
 # Relative names and contents of the .blood files under upstream pkg/html.
-HTML_DIGEST = "eaae2053b5cd50ced005a36b04a0ee508902a782eae7e1ff013aae5ee147d127"
+HTML_DIGEST = "5f31b76a87ae0e90b92fd1e266cce4f8233eb329d981bfd06fdd0b55958563a9"
 
 
 def copy_html(source, target):
@@ -25,7 +25,7 @@ def copy_html(source, target):
         (target / name).parent.mkdir(parents=True, exist_ok=True)
         (target / name).write_bytes(data)
     if digest.hexdigest() != HTML_DIGEST:
-        raise SystemExit("Expected the unmodified pkg/html sources from Blood v0.0.25.")
+        raise SystemExit("Expected the unmodified pkg/html sources from Blood v0.0.28.")
 
 
 def cases():
@@ -46,7 +46,7 @@ def check(work, html):
     app = work / "sample"
     app.mkdir()
     (work / "workspace.blood").write_text(
-        'Workspace { members: ["sample", "lamina", "pkg/html"], toolchain: "0.0.25" }\n')
+        'Workspace { members: ["sample", "lamina", "pkg/html"], toolchain: "0.0.28" }\n')
     (app / "package.blood").write_text(
         'Package { name: "sample", caps: [], deps: [Dep { name: "html", caps: [] }, '
         'Dep { name: "lamina", caps: [] }] }\n')
@@ -64,7 +64,7 @@ def check(work, html):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("html", type=Path, help="Blood v0.0.25 pkg/html directory")
+    parser.add_argument("html", type=Path, help="Blood v0.0.28 pkg/html directory")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="lamina-html-") as temp:
         check(Path(temp) / "work", args.html)
