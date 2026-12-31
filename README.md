@@ -51,21 +51,15 @@ text more
 
 ## Install with Git
 
-For a reproducible installation of 0.1.1, run the following in a Blood
-0.0.28 project with Git installed. This revision contains the same
-library files as the 0.1.1 source archive.
-
-```sh
-blood pkg add github:adamgrav/lamina --rev 1837ec9bfee43d855d8722b9ebd314ee991e9604 --path packages/lamina
-blood check --frozen
-```
-
-Once the `v0.1.1` tag is available, you can use the shorter form instead.
+Run this in a Blood 0.0.28 project with Git installed.
 
 ```sh
 blood pkg add github:adamgrav/lamina@v0.1.1 --path packages/lamina
 blood check --frozen
 ```
+
+If you already pinned the library at `1837ec9`, the package files are
+identical to those in v0.1.1.
 
 The [package](packages/lamina/package.blood) lives in a workspace alongside
 its example. Keep the path in the command. The project’s `package.lock`
