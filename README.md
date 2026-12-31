@@ -53,10 +53,16 @@ text more
 
 ## Install with Git
 
-Once the v0.1.1 tag is available, add the library to a Blood 0.0.28
-project and verify the locked build. To test a source archive before
-publication, use the local example above or run the installation check
-below.
+For a reproducible installation of 0.1.1, run the following in a Blood
+0.0.28 project with Git installed. This revision contains the same
+library files as the 0.1.1 source archive.
+
+```sh
+blood pkg add github:adamgrav/lamina --rev 1837ec9bfee43d855d8722b9ebd314ee991e9604 --path packages/lamina
+blood check --frozen
+```
+
+Once the `v0.1.1` tag is available, you can use the shorter form instead.
 
 ```sh
 blood pkg add github:adamgrav/lamina@v0.1.1 --path packages/lamina
@@ -108,7 +114,7 @@ collector returning the same fields took 6.80× and 3.73× as long in
 paired comparisons. These numbers measure parsing a string in memory.
 They say little about download speed or the time to load a web page.
 
-The [benchmark notes](https://github.com/adamgrav/lamina/blob/v0.1.0/BENCHMARKS.md)
+The [benchmark notes](https://github.com/adamgrav/lamina/blob/main/BENCHMARKS.md)
 include all 27 workloads, repeated Mac runs, separate timing for common
 and uncommon names, and cases where the readers disagree. Compare your
 own pages first, especially if you rely on recovery from malformed HTML.

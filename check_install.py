@@ -62,11 +62,18 @@ def check(git, blood, temp):
                 if f.parent.joinpath("src/reader.blood").is_file()]
     if not packages:
         raise SystemExit("Cannot find the installed library.")
-    for name, data in sources.items():
-        if name.startswith("packages/lamina/"):
-            for package in packages:
-                if (package / name.removeprefix("packages/lamina/")).read_bytes() != data:
-                    raise SystemExit(f"Installed file differs from source: {name}")
+    expected = {name.removeprefix("packages/lamina/"): data
+                for name, data in sources.items() if name.startswith("packages/lamina/")}
+    for package in packages:
+        actual = {f.relative_to(package).as_posix(): f.read_bytes()
+                  for f in package.rglob("*") if f.is_file()}
+        if missing := expected.keys() - actual.keys():
+            raise SystemExit(f"Missing package files: {sorted(missing)}")
+        if extra := actual.keys() - expected.keys():
+            raise SystemExit(f"Unexpected package files: {sorted(extra)}")
+        for name, data in expected.items():
+            if actual[name] != data:
+                raise SystemExit(f"Installed file differs from source: {name}")
 
     # Take the original tag away and rebuild from the installed bytes alone.
     source.rename(temp / "unavailable")

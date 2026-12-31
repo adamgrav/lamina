@@ -17,7 +17,12 @@ workloads, network throughput or end-to-end application latency.
 ## Reproduce the comparison
 
 Both systems used the same exported revision `a1d0b72` with the compact
-name table. The timing runs used Blood 0.0.25. The source archive
+name table. The timing runs used Blood 0.0.25. To repeat that setup,
+check out `a1d0b72` in a separate clone before running the commands
+below. The current checkout pins Blood 0.0.28 and includes newer
+reader changes. Record new results separately.
+
+The source archive
 contains the library, playground and article example. The comparison
 lives in the development repository. The default shell includes headers
 for libxml2 and the native time utility. On macOS, install the Xcode
@@ -87,13 +92,17 @@ decoding also matched 64 legacy numeric cases. Both machines matched
 libxml2 for the 251 shared names tested apart from the two angle bracket
 names. Those two differed on macOS and agreed on Linux.
 
+The `--literal 2048` run adds a paragraph containing `2 < 5` to the
+generator’s choices. The fixed seed places it in 1,256 of the 2,048
+layouts. The mismatch counts below cover the entire mixed set.
+
 Additional inputs deliberately explore recovery differences. They never
 enter the speed measurements. Review each difference against the
 [API contract](API.md) before changing recovery behavior.
 
 | Diagnostic | macOS | Linux |
 | --- | ---: | ---: |
-| Generated layouts with a literal less-than sign, any mismatch out of 2,048 | 379 | 0 |
+| Mixed layouts from the literal comparison generator, any mismatch out of 2,048 | 379 | 0 |
 | [Recovery corpus](malformed.py), total inputs | 986 | 986 |
 | All three agree | 711 | 894 |
 | Only DOM and SAX agree | 241 | 83 |

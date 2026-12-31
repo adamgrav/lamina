@@ -65,6 +65,11 @@ def sources():
         for path in (ROOT / "packages" / package / "src").rglob("*.blood"):
             if path.relative_to(ROOT).as_posix() not in files:
                 raise SystemExit(f"Unlisted source {path.name}. Review FILES in release.py.")
+    # Blood installs the entire package directory from Git. A local tag
+    # made from FILES alone would silently hide extra tracked files.
+    for path in (ROOT / "packages/lamina").rglob("*"):
+        if path.is_file() and path.relative_to(ROOT).as_posix() not in files:
+            raise SystemExit(f"Unlisted package file: {path.relative_to(ROOT)}")
     manifest = files["packages/lamina/package.blood"].decode()
     version = re.findall(r'^\s*version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*$', manifest, re.M)
     if len(version) != 1 or files["CHANGELOG.md"].decode().splitlines().count(f"## {version[0]}") != 1:

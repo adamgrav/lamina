@@ -11,7 +11,8 @@ are a visual aid and do not decide what Lamina extracts.
 From the checkout or unpacked source archive, use the pinned shell on
 Apple silicon macOS or x86-64 Linux. The build needs Clang with a
 WebAssembly target, `wasm-ld`, Python, Node and Blood. These extra tools
-are for building the page. A current browser can open the finished file
+are for building the page. On macOS, install the Xcode command line
+tools for the native example checks. A current browser can open the finished file
 directly without a web server, installer or network connection.
 
 ```sh
