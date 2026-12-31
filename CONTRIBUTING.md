@@ -32,13 +32,16 @@ into fixtures or logs.
 
 ## Run the checks
 
-Use `nix develop .#library` for the pinned compiler, standard library and
-Python. On macOS, Clang comes from the system developer tools. The Linux
-shell targets x86-64. NixOS needs `nix-ld` for the unmodified Blood binary.
-Run `blood guide` and consult the skill shipped with Blood 0.0.28.
+Run from the source root with Blood 0.0.28, Clang, Git and Python 3.12
+or newer. On macOS, install the Xcode command line tools. On Linux,
+the archive check needs `readelf` or `llvm-readelf`. Run `blood guide`
+and consult the skill shipped with Blood.
+
+The [optional Nix setup](README.md#optional-nix-setup) includes the
+comparison tools. For just the library, use `nix develop .#library`.
+On NixOS enable `nix-ld` for the upstream compiler.
 
 ```sh
-nix develop .#library
 export BLOOD_NO_VERDICT_CACHE=1 BLOOD_OFFLINE=1
 python3 -B entities.py --check
 blood test packages/lamina
@@ -53,7 +56,7 @@ blood run article.main
 ```
 
 The development checkout also contains `BENCHMARKS.md`, `benchmark.py`,
-`malformed.py` and `packages/bench`. In the default `nix develop` shell,
+`malformed.py` and `packages/bench`. With the libxml2 headers installed,
 run `blood lint packages/bench` and follow the comparison procedure in
 `BENCHMARKS.md`. Check all fields before timing. Review differences against
 each reader’s intended behavior. Keep host versions, input sets,
@@ -68,12 +71,12 @@ tests, compares extracted fields on shared fixtures and checks one million
 synthetic fragments. Timing measurements run separately.
 It also tests a temporary Git installation and rebuilds the source archive
 and playground twice. Run the same checks on Apple silicon before a release.
-Use the pinned Nix shells below for cross-platform artifact comparisons.
+Use the pinned Nix shells for cross-platform artifact comparisons.
 The hosted runner uses its own Python and LLVM toolchains.
 
 ## Check installation
 
-Run `nix develop .#library -c python3 -B check_install.py` with Git installed.
+Run `python3 -B check_install.py` with Git installed.
 The test snapshots the same files as the source archive, tags a temporary
 repository and installs from its local Git URL with `--path packages/lamina`.
 Only the file protocol is enabled in the test. It checks the package files
@@ -97,14 +100,14 @@ source additions. Check the working tree before assembling a candidate.
 The script reads the files on disk, including edits to listed paths.
 
 ```sh
-nix develop .#library -c python3 -B release.py
-nix develop .#library -c python3 -B release.py --check
+python3 -B release.py
+python3 -B release.py --check
 (cd target && shasum -a 256 -c lamina-0.1.1.tar.gz.sha256)
 ```
 
 On Linux, `sha256sum -c` also accepts the checksum file. The two artifacts
 are `target/lamina-0.1.1.tar.gz` and `target/lamina-0.1.1.tar.gz.sha256`.
-Use the locked shell for byte-for-byte reproduction. The script sorts the
+Use the pinned toolchain for byte-for-byte reproduction. The script sorts the
 file list and fixes tar ownership, mode, timestamps, gzip filename and
 compression level. It excludes local build products, the compiler store
 and Git metadata.

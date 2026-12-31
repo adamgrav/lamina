@@ -32,13 +32,11 @@ reader in WebAssembly. Edit a sample, compare the extracted fields and
 JSON, then use **Copy test** to take the generated Blood test back to your project.
 After a local build, open `target/lamina-0.1.1-playground.html`.
 
-With Blood 0.0.28 and Clang installed, run `blood run article.main` at the
-source root. Alternatively, the pinned Nix shell provides Blood on Apple
-silicon macOS and x86-64 Linux. On macOS, install the Xcode command line
-tools for Clang.
+Install Blood 0.0.28 and Clang, then run the example from the source
+root. On macOS, the Xcode command line tools provide Clang.
 
 ```sh
-nix develop .#library -c blood run article.main
+blood run article.main
 ```
 
 The [example](packages/article/src/main.blood) requires an article, then
@@ -119,12 +117,19 @@ include all 27 workloads, repeated Mac runs, separate timing for common
 and uncommon names, and cases where the readers disagree. Compare your
 own pages first, especially if you rely on recovery from malformed HTML.
 
+## Optional Nix setup
+
+The flake supplies the pinned tools on Apple silicon macOS and x86-64
+Linux. In a Git checkout with direnv configured, review `.envrc` and run
+`direnv allow` once. Otherwise, enter `nix develop` once per shell.
+Use the same commands below with either setup.
+
 ## Verification
 
-The installation check uses Git. The Nix shell provides Blood and Python.
+The verification scripts also use Git and Python 3.12 or newer.
+On Linux, install `readelf` or `llvm-readelf` for the archive check.
 
 ```sh
-nix develop .#library
 BLOOD_NO_VERDICT_CACHE=1 blood test packages/lamina
 blood test packages/article
 python3 -B entities.py --check

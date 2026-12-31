@@ -22,14 +22,14 @@ check out `a1d0b72` in a separate clone before running the commands
 below. The current checkout pins Blood 0.0.28 and includes newer
 reader changes. Record new results separately.
 
-The source archive
-contains the library, playground and article example. The comparison
-lives in the development repository. The default shell includes headers
-for libxml2 and the native time utility. On macOS, install the Xcode
-command line tools.
+Run the comparison from the development checkout. The source archive
+contains the library, playground and article example only. Install the
+libxml2 headers and the native `time` utility, or use the default Nix
+environment. On macOS, install the Xcode command line tools and set
+`CPATH` to `$(xcrun --show-sdk-path)/usr/include/libxml2` if Clang
+cannot find the headers.
 
 ```sh
-nix develop
 export BLOOD_NO_VERDICT_CACHE=1 BLOOD_OFFLINE=1
 blood --version
 cc --version

@@ -8,16 +8,19 @@ are a visual aid and do not decide what Lamina extracts.
 
 ## Run locally
 
-From the checkout or unpacked source archive, use the pinned shell on
-Apple silicon macOS or x86-64 Linux. The build needs Clang with a
-WebAssembly target, `wasm-ld`, Python, Node and Blood. These extra tools
-are for building the page. On macOS, install the Xcode command line
-tools for the native example checks. A current browser can open the finished file
-directly without a web server, installer or network connection.
+To build the page, use Blood 0.0.28, Python 3, Node, Clang with a
+WebAssembly target and `wasm-ld`. On macOS, install the Xcode command
+line tools for the native example checks. The finished page opens in a
+browser without a server or a network connection.
+
+If you use Nix, enter `nix develop .#playground` for the extra WebAssembly
+tools. The default direnv environment targets the native reader.
+
+Run from the checkout or unpacked source archive.
 
 ```sh
-nix develop .#playground -c python3 -B packages/playground/build.py
-nix develop .#playground -c python3 -B packages/playground/build.py --check
+python3 -B packages/playground/build.py
+python3 -B packages/playground/build.py --check
 ```
 
 Open `target/lamina-0.1.1-playground.html`. The first command builds the

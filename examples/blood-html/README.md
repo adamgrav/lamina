@@ -13,10 +13,10 @@ library. This optional comparison lives in the development checkout.
 ## Run locally
 
 Use a checkout of [Blood v0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28/pkg/html).
-From the Lamina repository root run
+With Blood 0.0.28, Clang and Python 3 available, run this from the Lamina repository root.
 
 ```sh
-nix develop .#library -c python3 -B examples/blood-html/check.py /path/to/blood/pkg/html
+python3 -B examples/blood-html/check.py /path/to/blood/pkg/html
 ```
 
 The [runner](check.py) verifies the upstream source fingerprint, copies both
